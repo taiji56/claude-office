@@ -1,0 +1,1067 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Office</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink: #fff; --win: rgba(8, 10, 24, .93); --muted: #b9bdd6;
+  --work: #6cf08f; --idle: #ffd45e; --away: #8d90a3; --done: #8fc2ff; --warn: #ff7a6b; --gold: #ffcf5a; --pink: #ff8fd0;
+  --map: #33402f;
+  --chh: 96px; /* キャラの高さ。社長も社員も全員同じ（あとで社長を歩かせるための準備） */
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: #1b2118; color: var(--ink); font-family: "DotGothic16", "Yu Gothic UI", monospace; font-size: 14px; overflow: hidden; }
+img { user-select: none; -webkit-user-drag: none; }
+button { font: inherit; }
+
+/* ---- RPG 風のウィンドウ ---- */
+.win { background: var(--win); border: 3px solid #fff; border-radius: 10px; box-shadow: 0 0 0 3px #11131f, 0 6px 0 rgba(0,0,0,.35); padding: 10px 14px; }
+.win-title { color: var(--gold); margin: 0 0 6px; font-size: 15px; font-weight: normal; letter-spacing: .05em; }
+.win-title::before { content: "▶ "; color: #fff; }
+.btn { background: #1d2140; color: #fff; border: 2px solid #fff; border-radius: 7px; padding: 3px 12px; cursor: pointer; box-shadow: 0 3px 0 #11131f; }
+.btn:hover { border-color: var(--gold); color: var(--gold); }
+.btn:disabled { opacity: .4; cursor: default; border-color: #777; color: #aaa; }
+.btn.on { border-color: var(--work); color: var(--work); }
+
+/* ---- 画面の骨組み ---- */
+.app { display: grid; grid-template-columns: minmax(0,1fr) 320px; grid-template-rows: auto minmax(0,1fr); height: 100vh; gap: 10px; padding: 10px; }
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; padding: 8px 16px; }
+.top h1 { font-size: 20px; margin: 0; font-weight: normal; letter-spacing: .08em; }
+.top h1 b { color: var(--gold); font-weight: normal; }
+.st { display: flex; align-items: baseline; gap: 6px; }
+.st .n { font-size: 20px; }
+.clock { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.err { color: var(--warn); }
+.mapwrap { overflow: auto; border-radius: 10px; background: var(--map); border: 3px solid #11131f; position: relative; }
+.map { padding: 16px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-content: start; min-width: 980px; }
+.full { grid-column: 1 / -1; }
+.side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+
+/* ---- 部屋 ---- */
+.room { position: relative; border: 6px solid #4a3426; border-radius: 6px; box-shadow: inset 0 0 0 2px #2d1f16, 0 8px 0 rgba(0,0,0,.35); background-size: 96px 96px; display: flex; flex-direction: column; }
+.wall { height: 92px; background: url(img/tile-wall.png) 0 0 / 120px 92px repeat-x; border-bottom: 4px solid #3a271b; position: relative; flex: none; }
+.room-sign { position: absolute; left: 12px; top: 10px; padding: 3px 12px 4px; font-size: 15px; z-index: 2; border-width: 2px; border-radius: 7px; box-shadow: 0 0 0 2px #11131f; }
+.room-sign .cnt { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.room-sign .on { color: var(--work); font-size: 12px; margin-left: 6px; }
+.floor-wood { background-image: url(img/tile-wood.png); }
+.floor-carpet { background-image: url(img/tile-carpet.png); }
+.floor-check { background-image: url(img/tile-check.png); }
+.room-body { position: relative; flex: 1; padding: 16px; }
+.deco { position: absolute; pointer-events: none; }
+.wall .clickable { position: absolute; cursor: pointer; transition: transform .15s; }
+.wall .clickable:hover { transform: translateY(-3px); }
+.wall .clickable .tag { position: absolute; left: 50%; bottom: -2px; transform: translateX(-50%); font-size: 11px; padding: 0 6px 1px; border-width: 2px; border-radius: 5px; white-space: nowrap; box-shadow: 0 0 0 2px #11131f; }
+.wall .clickable:hover .tag { border-color: var(--gold); }
+
+/* ---- キャラ共通 ---- */
+.char { filter: hue-rotate(var(--hue, 0deg)) drop-shadow(0 3px 0 rgba(0,0,0,.3)); transition: opacity .3s; }
+.plate { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 4; white-space: nowrap; padding: 1px 7px 2px; font-size: 11.5px; border-width: 2px; border-radius: 6px; box-shadow: 0 0 0 2px #11131f; }
+.plate .s { font-size: 10px; margin-left: 4px; }
+.plate .no { color: var(--gold); margin-right: 3px; font-size: 10.5px; }
+.bubble { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); width: max-content; max-width: 150px; background: #fff; color: #1a1a2a; border: 2px solid #11131f; border-radius: 8px; padding: 3px 7px 4px; font-size: 11.5px; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+.emote { position: absolute; z-index: 6; right: 4px; top: 34px; font-size: 17px; animation: float 2s ease-in-out infinite; }
+.working > .char, .working .char.walker { animation: bob .6s steps(2) infinite; }
+.idle > .char { filter: hue-rotate(var(--hue, 0deg)) saturate(.8) brightness(.95) drop-shadow(0 3px 0 rgba(0,0,0,.3)); }
+[data-emp], .director, .ceo, .secretary { cursor: pointer; }
+[data-emp]:hover .plate, .director:hover .plate, .ceo:hover .plate, .secretary:hover .plate { border-color: var(--gold); }
+@keyframes bob { 0% { transform: translateY(0); } 100% { transform: translateY(-3px); } }
+@keyframes glow { from { opacity: .55; } to { opacity: 1; } }
+@keyframes blink { 50% { opacity: .35; } }
+@keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes hover { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-10px) rotate(2deg); } }
+@keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+/* ---- 社長室 ---- */
+.ceo-body { display: flex; align-items: flex-end; gap: 6px; min-height: 250px; padding-top: 110px; }
+.bossdesk { position: relative; width: 250px; flex: none; }
+.bossdesk img.desk { width: 250px; display: block; filter: drop-shadow(0 5px 0 rgba(0,0,0,.25)); }
+.tray { position: absolute; right: -4px; top: -38px; width: 86px; cursor: pointer; z-index: 3; transition: transform .15s; }
+.tray:hover { transform: translateY(-3px); }
+.tray img { width: 86px; display: block; }
+.tray .badge { position: absolute; right: -6px; top: -8px; min-width: 26px; height: 26px; border-radius: 13px; background: var(--warn); color: #fff; border: 2px solid #fff; text-align: center; line-height: 22px; font-size: 14px; box-shadow: 0 0 0 2px #11131f; animation: pulse 1.2s ease-in-out infinite; }
+.tray .tag { position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); font-size: 11px; padding: 0 6px 1px; border-width: 2px; border-radius: 5px; white-space: nowrap; box-shadow: 0 0 0 2px #11131f; }
+.ceo { position: relative; width: 112px; height: 150px; flex: none; }
+.ceo .char { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); height: var(--chh); }
+.secretary { position: relative; width: 104px; height: 150px; flex: none; }
+.secretary .char { position: absolute; left: 50%; bottom: 26px; height: var(--chh); margin-left: -44px; animation: hover 3s ease-in-out infinite; }
+.sec-say { position: absolute; z-index: 7; left: 92px; top: -110px; width: 230px; background: #fff; color: #1a1a2a; border: 2px solid #11131f; border-radius: 10px; padding: 6px 9px; font-size: 12px; line-height: 1.45; box-shadow: 0 3px 0 rgba(0,0,0,.3); }
+.sec-say::after { content: ""; position: absolute; left: -9px; bottom: 16px; border: 7px solid transparent; border-right-color: #11131f; }
+.sec-say b { color: #c0392b; font-weight: normal; }
+.ceo-plant { position: absolute; right: 12px; bottom: 10px; height: 80px; }
+
+/* ---- パンクレコーズ ---- */
+.punk { cursor: pointer; overflow: hidden; border-color: #6fd6ff; box-shadow: inset 0 0 0 2px #1b6c8c, 0 8px 0 rgba(0,0,0,.35), 0 0 18px rgba(111,214,255,.45); min-height: 346px; background: #9fd9ff url(img/punk-records.jpg) center 40% / cover no-repeat; }
+.punk:hover { box-shadow: inset 0 0 0 2px #1b6c8c, 0 8px 0 rgba(0,0,0,.35), 0 0 26px rgba(255,143,208,.8); }
+.punk .room-sign { border-color: #6fd6ff; }
+.punk .room-sign .cnt { color: #bfefff; }
+.punk-foot { position: absolute; left: 12px; right: 12px; bottom: 12px; font-size: 12px; padding: 6px 10px; border-width: 2px; border-color: #6fd6ff; line-height: 1.45; }
+.punk-foot b { color: var(--pink); font-weight: normal; }
+
+/* ---- 会議室 ---- */
+.tables { display: flex; flex-wrap: wrap; gap: 26px 22px; align-items: flex-start; min-height: 150px; }
+.mtable { position: relative; padding: 30px 10px 8px; border-radius: 12px; background: rgba(0,0,0,.13); border: 2px dashed rgba(255,255,255,.2); }
+.mtable.bg { border-color: var(--work); }
+.mtable-name { position: absolute; left: 10px; top: -13px; max-width: calc(100% - 20px); padding: 2px 10px 3px; font-size: 12.5px; border-width: 2px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 0 0 2px #11131f; }
+.mtable-flag { position: absolute; right: 10px; top: -13px; padding: 2px 8px; font-size: 11px; border-width: 2px; border-color: var(--work); color: var(--work); border-radius: 6px; animation: blink 1.4s steps(2) infinite; }
+.mt-row { display: flex; align-items: flex-end; gap: 4px; }
+.director { position: relative; width: 112px; height: 160px; flex: none; }
+.director .char { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); height: var(--chh); }
+.director .bubble { bottom: 124px; }
+.round { position: relative; width: 190px; flex: none; margin-bottom: 18px; }
+.round img { width: 190px; display: block; filter: drop-shadow(0 5px 0 rgba(0,0,0,.25)); }
+.attendees { display: flex; flex-wrap: wrap; gap: 4px; max-width: 336px; align-items: flex-end; }
+.attendees:empty::after { content: "（社員はまだ呼ばれていない）"; color: var(--muted); font-size: 11.5px; padding: 0 0 60px 4px; }
+.att { position: relative; width: 108px; height: 160px; flex: none; }
+.att .char { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); height: var(--chh); }
+.att .bubble { bottom: 124px; max-width: 128px; }
+.waiting-tables { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; }
+.waiting-tables .chip2 { padding: 2px 10px; border-width: 2px; border-radius: 6px; }
+
+/* ---- 執務フロア ---- */
+.floor-body { display: flex; flex-wrap: wrap; gap: 26px 18px; align-items: flex-start; }
+.team { position: relative; padding: 26px 8px 6px; border-radius: 10px; background: rgba(0,0,0,.12); border: 2px solid rgba(255,255,255,.12); }
+.team.lit { border-color: rgba(108,240,143,.55); }
+.team-name { position: absolute; left: 8px; top: -12px; padding: 1px 9px 2px; font-size: 12px; border-width: 2px; border-radius: 6px; white-space: nowrap; box-shadow: 0 0 0 2px #11131f; }
+.team-name .cnt { color: var(--muted); font-size: 11px; margin-left: 5px; }
+.seats { display: flex; gap: 2px; }
+.seat { position: relative; width: 120px; height: 164px; flex: none; --dw: 84px; }
+.seat .desk { position: absolute; left: 0; bottom: 22px; width: var(--dw); z-index: 1; filter: drop-shadow(0 4px 0 rgba(0,0,0,.25)); }
+.seat .screen { position: absolute; z-index: 2; left: calc(var(--dw) * .275); width: calc(var(--dw) * .37); bottom: calc(22px + var(--dw) * .75 * .47); height: calc(var(--dw) * .75 * .21); border-radius: 2px; }
+.seat.working .screen { background: rgba(140,255,180,.55); box-shadow: 0 0 10px rgba(140,255,180,.9); animation: glow 1s ease-in-out infinite alternate; }
+.seat > .char { position: absolute; right: 0; bottom: 18px; height: var(--chh); z-index: 3; }
+.seat .chair { position: absolute; right: 10px; bottom: 20px; height: 54px; z-index: 2; opacity: .85; filter: drop-shadow(0 3px 0 rgba(0,0,0,.25)); }
+.seat .bubble { bottom: 120px; max-width: 120px; }
+.seat.away-table .plate { opacity: .75; }
+.queue { position: relative; padding: 26px 10px 6px; border-radius: 10px; border: 2px dashed var(--warn); background: rgba(80,0,0,.15); }
+.queue .rope { position: absolute; right: 6px; bottom: 6px; height: 60px; opacity: .9; pointer-events: none; }
+.queue .att .char { filter: hue-rotate(var(--hue, 0deg)) saturate(.85) drop-shadow(0 3px 0 rgba(0,0,0,.3)); }
+
+/* ---- 右の欄 ---- */
+.member { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed rgba(255,255,255,.15); cursor: pointer; }
+.member:last-child { border-bottom: 0; }
+.member img { height: 34px; width: 28px; object-fit: contain; object-position: top; flex: none; }
+.member .nm { font-size: 12.5px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.member .sub { font-size: 11px; color: var(--muted); }
+.member .stt { margin-left: auto; font-size: 11px; flex: none; }
+.next-item { display: flex; gap: 8px; padding: 4px 0; font-size: 12.5px; border-bottom: 1px dashed rgba(255,255,255,.15); }
+.next-item:last-child { border-bottom: 0; }
+.next-item .when { color: var(--gold); flex: none; width: 92px; }
+.next-item .in { margin-left: auto; color: var(--muted); flex: none; font-size: 11px; }
+.none { color: var(--muted); font-size: 12px; padding: 4px 0; }
+.new { color: var(--warn); font-size: 11px; margin-right: 4px; }
+
+/* ---- まど ---- */
+.clone-badge { position: absolute; left: 2px; top: 6px; z-index: 6; font-size: 11px; padding: 0 6px; color: var(--work); border-color: var(--work); }
+.seat > .char.clone { position: absolute; bottom: 24px; height: calc(var(--chh) * .92); z-index: 2; opacity: .45; filter: drop-shadow(0 0 6px rgba(140,200,255,.9)) saturate(.6); cursor: pointer; }
+.att.clone-att .char { opacity: .75; filter: drop-shadow(0 0 6px rgba(140,200,255,.9)); }
+.team-name { cursor: pointer; }
+.team-name .info { margin-left: 6px; color: var(--gold); }
+.team-name:hover { border-color: var(--gold); }
+.zukan .znav { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.zchip { cursor: pointer; font: inherit; font-size: 12px; color: #fff; background: rgba(255,255,255,.06); border: 2px solid rgba(255,255,255,.35); border-radius: 6px; padding: 2px 9px; }
+.zchip.on { border-color: var(--gold); color: var(--gold); }
+.zteam h3 { margin: 16px 0 6px; font-size: 15px; border-bottom: 1px solid rgba(255,255,255,.15); padding-bottom: 3px; }
+.zteam h3 .cnt { font-size: 12px; color: var(--muted); margin-left: 6px; }
+.zcard { display: flex; gap: 12px; padding: 10px; margin: 6px 0; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.zcard.hl { border-color: var(--gold); background: rgba(255,210,90,.08); }
+.zcard > img { width: 64px; height: 80px; object-fit: contain; flex: none; }
+.zcard .zbody { flex: 1; min-width: 0; }
+.zcard .zname { font-size: 16px; font-weight: bold; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.zcard .tag2 { font-size: 11px; font-weight: normal; color: var(--muted); border: 1px solid rgba(255,255,255,.2); border-radius: 4px; padding: 0 5px; }
+.zcard .zid { font-size: 11px; color: var(--muted); margin: 1px 0 4px; font-family: monospace; }
+.zcard .zdesc { font-size: 13px; line-height: 1.65; }
+.zcard .zdl { margin-top: 6px; font-size: 12.5px; }
+.job { margin-bottom: 6px; } .job .sub { font-size: 11.5px; color: var(--muted); }
+.runbtn { cursor: pointer; font: inherit; font-size: 11px; color: #fff; background: rgba(108,240,143,.18); border: 1px solid var(--work); border-radius: 4px; padding: 0 5px; margin-right: 5px; }
+.runbtn:hover { background: rgba(108,240,143,.4); }
+.runbtn.on { cursor: default; background: none; border-color: transparent; }
+.call-btn { margin-left: 10px; font-size: 12px; padding: 3px 10px; }
+.mtable.coming { opacity: .75; }
+.newcase label { display: block; font-size: 13px; margin: 10px 0 4px; }
+.newcase select, .newcase textarea, .newcase input { width: 100%; font: inherit; font-size: 14px; padding: 6px; border-radius: 6px; border: 1px solid var(--line, #888); background: rgba(255,255,255,.95); color: #222; }
+.newcase textarea { height: 140px; resize: vertical; }
+.newcase .hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.6; }
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+.modal-bg.open { display: flex; }
+.modal { width: min(980px, 100%); max-height: calc(100vh - 40px); overflow: auto; position: relative; }
+.modal .x { position: absolute; right: 12px; top: 8px; background: none; border: 0; color: #fff; font-size: 20px; cursor: pointer; }
+.tabs { display: flex; gap: 6px; margin: 0 0 10px; }
+.tabs button { background: transparent; color: var(--muted); border: 2px solid #555b78; border-radius: 6px; padding: 2px 12px; cursor: pointer; }
+.tabs button.on { color: #fff; border-color: #fff; }
+.tabs button.on::before { content: "▶"; margin-right: 4px; color: var(--gold); }
+.tl-axis, .tl-row { display: grid; grid-template-columns: 210px 1fr; }
+.tl-axis { font-size: 11px; color: var(--muted); }
+.tl-hours { position: relative; height: 16px; }
+.tl-hours span { position: absolute; transform: translateX(-50%); }
+.tl-row { align-items: center; min-height: 34px; border-top: 1px dashed rgba(255,255,255,.15); }
+.tl-name { font-size: 12.5px; padding-right: 10px; line-height: 1.25; }
+.tl-track { position: relative; height: 34px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.07) 0 1px, transparent 1px calc(100% / 24)); }
+.tl-wrap { position: relative; }
+.mark { position: absolute; top: 10px; width: 13px; height: 13px; transform: translateX(-50%) rotate(45deg); border: 2px solid; }
+.run { position: absolute; top: 12px; height: 10px; min-width: 5px; border: 1px solid rgba(0,0,0,.5); }
+.run.running { animation: blink 1s steps(2) infinite; }
+.nowline { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); z-index: 2; }
+.nowline::before { content: "今"; position: absolute; top: -16px; left: -6px; font-size: 11px; color: var(--warn); }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.wday { border: 2px solid #555b78; border-radius: 6px; padding: 6px; min-height: 150px; }
+.wday.today { border-color: var(--gold); }
+.wday h3 { margin: 0 0 6px; font-size: 12.5px; text-align: center; font-weight: normal; color: var(--muted); }
+.wday.today h3 { color: var(--gold); }
+.chip { font-size: 11.5px; line-height: 1.3; border-left: 4px solid; padding: 2px 5px; margin-bottom: 4px; background: rgba(255,255,255,.06); }
+.chip .tm { color: var(--gold); }
+.chip.past { opacity: .45; }
+.kanban { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+.kcol { border: 2px solid #555b78; border-radius: 6px; padding: 8px; min-height: 200px; }
+.kcol h3 { margin: 0 0 8px; font-weight: normal; font-size: 14px; }
+.card { background: #fff7c7; color: #2b2410; border-radius: 3px; padding: 5px 7px; margin-bottom: 7px; font-size: 12px; line-height: 1.35; box-shadow: 2px 3px 0 rgba(0,0,0,.35); transform: rotate(-.6deg); }
+.card:nth-child(2n) { transform: rotate(.7deg); background: #d9f3ff; }
+.card:nth-child(3n) { background: #ffe0e6; }
+.card .who { font-size: 10.5px; color: #6a5a30; }
+.dl { display: grid; grid-template-columns: 120px 1fr; gap: 4px 10px; font-size: 13px; }
+.dl dt { color: var(--muted); }
+.dl dd { margin: 0; word-break: break-all; }
+.detail-head { display: flex; gap: 16px; align-items: flex-start; }
+.detail-head > img { height: 120px; }
+.note { color: var(--muted); font-size: 12px; margin-top: 12px; }
+
+/* 報告書 */
+.rep-list .rep { display: flex; gap: 10px; align-items: center; padding: 7px 4px; border-bottom: 1px dashed rgba(255,255,255,.15); cursor: pointer; }
+.rep-list .rep:hover { background: rgba(255,255,255,.05); }
+.rep-list .rep img { width: 40px; flex: none; }
+.rep-list .rep.read { opacity: .6; }
+.rep .t { font-size: 13.5px; }
+.rep .p { font-size: 11.5px; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.rep .w { margin-left: auto; font-size: 11px; color: var(--muted); flex: none; text-align: right; }
+.paper { background: #fffaf0; color: #2a2418; border-radius: 6px; padding: 18px 22px; font-family: "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; line-height: 1.75; box-shadow: inset 0 0 0 2px #e8dcc0, 0 4px 0 rgba(0,0,0,.35); max-height: 56vh; overflow: auto; }
+.paper h3, .paper h4 { margin: 12px 0 4px; color: #6a3a10; }
+.paper code { background: #efe6d0; padding: 0 4px; border-radius: 3px; font-size: 12.5px; }
+.paper ul { margin: 4px 0; padding-left: 22px; }
+.paper .reading { background: #fff0a8; }
+.rep-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.rep-head { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+.rep-head img { height: 74px; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; padding: 6px 16px; display: none; }
+.toast.show { display: block; }
+
+/* パンクレコーズのまど */
+.punk-hero { height: 190px; border-radius: 8px; background: url(img/punk-records.jpg) center 35% / cover; box-shadow: inset 0 0 0 2px #6fd6ff; margin-bottom: 12px; position: relative; }
+.punk-hero h2 { position: absolute; left: 14px; bottom: 10px; margin: 0; font-weight: normal; font-size: 22px; padding: 2px 12px; border-width: 2px; border-color: #6fd6ff; }
+.punk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.punk-grid .box { border: 2px solid #3a6f8a; border-radius: 8px; padding: 8px 10px; }
+.punk-grid h3 { margin: 0 0 6px; font-weight: normal; font-size: 14px; color: #8fe0ff; }
+.punk-grid a { color: #fff; text-decoration: none; display: block; font-size: 12.5px; padding: 2px 0; }
+.punk-grid a:hover { color: var(--pink); }
+
+/* 会話のまど */
+.chat { display: flex; flex-direction: column; height: min(74vh, 720px); }
+.chat-head { display: flex; gap: 14px; align-items: center; padding-right: 30px; }
+.chat-head img { height: 76px; }
+.chat-head .sub { color: var(--muted); font-size: 12px; margin-top: 2px; line-height: 1.4; }
+.chat-log { flex: 1; overflow: auto; padding: 8px 10px; background: rgba(255,255,255,.04); border: 2px solid #3a3f60; border-radius: 8px; margin: 10px 0 6px; }
+.msg { width: fit-content; max-width: 80%; margin: 8px 0; padding: 7px 12px; border-radius: 10px; line-height: 1.7; font-family: "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; white-space: pre-wrap; word-break: break-word; box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.msg.user { margin-left: auto; background: #ffe9a8; color: #2a2418; }
+.msg.assistant { background: #fff; color: #1a1a2a; }
+.msg.error { background: #ffd8d0; color: #5a1a10; }
+.msg.partial { opacity: .8; }
+.msg .who { font-family: "DotGothic16", monospace; font-size: 11px; color: #777; margin-bottom: 1px; }
+.chat-status { font-size: 12px; color: var(--work); min-height: 18px; }
+.chat-status.busy::before { content: "● "; animation: blink 1s steps(2) infinite; }
+.chat-input { display: flex; gap: 8px; align-items: stretch; }
+.chat-input textarea { flex: 1; height: 66px; resize: none; font-family: "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; border-radius: 8px; padding: 6px 9px; border: 2px solid #fff; background: #0d1022; color: #fff; }
+.chat-input .col { display: flex; flex-direction: column; gap: 6px; }
+.chat-hint { color: var(--muted); font-size: 11px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top win">
+    <h1>🏢 Claude <b>Office</b></h1>
+    <div class="st">進行中の案件 <span class="n" id="nTable" style="color:var(--gold)">0</span></div>
+    <div class="st">作業中の社員 <span class="n" id="nWork" style="color:var(--work)">0</span></div>
+    <div class="st">未読の報告 <span class="n" id="nRep" style="color:var(--warn)">0</span></div>
+    <button class="btn" id="ttsBtn" title="報告書の読み上げ（VOICEVOX）">🔊 読み上げ オン</button>
+    <div class="st" id="status"></div>
+    <div class="clock" id="clock"></div>
+  </div>
+  <div class="mapwrap"><div class="map" id="map"><div class="win" style="margin:auto">出勤記録を読んでいます…（初回は 20 秒ほどかかります）</div></div></div>
+  <div class="side">
+    <div class="win"><h2 class="win-title">社長への報告</h2><div id="sideRep"></div></div>
+    <div class="win"><h2 class="win-title">いま動いている人</h2><div id="members"></div></div>
+    <div class="win"><h2 class="win-title">つぎの予定</h2><div id="next"></div></div>
+    <div class="win"><h2 class="win-title">社内の出来事 <span id="live" style="font-size:11px;color:var(--muted)"></span></h2><div id="events"></div></div>
+  </div>
+</div>
+<div class="modal-bg" id="modalBg"><div class="modal win"><button class="x" id="modalX">×</button><div id="modalBody"></div></div></div>
+<div class="toast win" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let STATE = null, MODAL = null, SCHED_VIEW = 'day', REPORT = null, PUNK = null;
+const STATE_JA = { working: '作業中', thinking: '考え中', idle: '待機', away: '離席', done: '完了' };
+const STATE_COLOR = { working: 'var(--work)', thinking: 'var(--idle)', idle: 'var(--idle)', away: 'var(--away)', done: 'var(--done)' };
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const IMG = n => `img/${n}.png`;
+const isActive = s => s === 'working' || s === 'thinking';
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function hm(t) { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function ago(t) { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? Math.round(s) + '秒前' : s < 3600 ? Math.round(s / 60) + '分前' : s < 86400 ? Math.round(s / 3600) + '時間前' : Math.round(s / 86400) + '日前'; }
+function until(t) { const m = Math.round((t - Date.now()) / 60000); if (m < 60) return `あと${m}分`; if (m < 1440) return `あと${Math.floor(m / 60)}時間`; return `あと${Math.round(m / 1440)}日`; }
+function dept(id) { return STATE.departments.find(d => d.id === id) || STATE.departments[STATE.departments.length - 1]; }
+function actText(a) { return a ? a.verb + (a.detail ? '：' + a.detail : '') : ''; }
+function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3000); }
+function emote(state) { return state === 'idle' ? '☕' : state === 'thinking' ? '💭' : state === 'done' ? '✅' : ''; }
+
+// ---------- 読み上げ（VOICEVOX） ----------
+let TTS_ON = store('tts') !== 'off';
+const TTS = { token: 0, audio: null, el: null };
+function ttsButton() { const b = $('#ttsBtn'); b.textContent = TTS_ON ? '🔊 読み上げ オン' : '🔇 読み上げ オフ'; b.classList.toggle('on', TTS_ON); }
+function plain(md) {
+  return String(md)
+    .replace(/```[\s\S]*?```/g, '（コードは省略）')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[A-Za-z]:[\\/][^\s、。）)]+/g, 'ファイル')
+    .replace(/^\s*[#>|-]+\s*/gm, '').replace(/^\s*\d+\.\s+/gm, '')
+    .replace(/[*_~|]/g, '').replace(/\n{2,}/g, '\n');
+}
+function chunks(text) {
+  const out = [];
+  for (const para of plain(text).split('\n')) {
+    let buf = '';
+    for (const s of para.split(/(?<=[。！？!?])/)) {
+      // 最初の 1 つは短くして、早く読み始める（パソコンが混んでいると VOICEVOX が遅いため）
+      const lim = out.length === 0 ? 40 : 90;
+      if ((buf + s).length > lim && buf) { out.push(buf); buf = ''; }
+      buf += s;
+      while (buf.length > 160) { out.push(buf.slice(0, 160)); buf = buf.slice(160); }
+    }
+    if (buf.trim()) out.push(buf);
+  }
+  return out.map(s => s.trim()).filter(s => /[\p{L}\p{N}]/u.test(s));
+}
+function ttsStop() { TTS.token++; if (TTS.audio) { TTS.audio.pause(); TTS.audio = null; } document.querySelectorAll('[data-speak]').forEach(b => b.textContent = '🔊 読み上げる'); }
+async function speak(text) {
+  ttsStop();
+  if (!TTS_ON) { toast('読み上げはオフになっています（上のボタンでオンにできます）'); return; }
+  const my = TTS.token, parts = chunks(text);
+  document.querySelectorAll('[data-speak]').forEach(b => b.textContent = '⏳ 準備中（止める）');
+  const load = s => fetch('/api/tts?text=' + encodeURIComponent(s)).then(r => { if (!r.ok) throw new Error('voicevox'); return r.blob(); });
+  try {
+    let next = parts.length ? load(parts[0]) : null;
+    for (let i = 0; i < parts.length; i++) {
+      const blob = await next;
+      if (my !== TTS.token) return;
+      next = i + 1 < parts.length ? load(parts[i + 1]) : null;
+      const a = new Audio(URL.createObjectURL(blob)); TTS.audio = a;
+      document.querySelectorAll('[data-speak]').forEach(b => b.textContent = '⏹ 止める');
+      await new Promise(res => { a.onended = res; a.onerror = res; a.play().catch(res); });
+      if (my !== TTS.token) return;
+    }
+  } catch { if (my === TTS.token) toast('VOICEVOX につながりません。VOICEVOX を起動してください'); }
+  if (my === TTS.token) { TTS.audio = null; document.querySelectorAll('[data-speak]').forEach(b => b.textContent = '🔊 読み上げる'); }
+}
+
+// ---------- 社員（席にいるか、テーブルにいるか） ----------
+function empHTML(cls, p) {
+  const bubble = p.bubble ? `<div class="bubble">${esc(p.bubble)}</div>` : '';
+  const em = emote(p.state);
+  return `<div class="${cls} ${p.state}" data-emp="${esc(p.emp)}" title="${esc(p.tip || '')}">
+    ${bubble}${em ? `<span class="emote">${em}</span>` : ''}
+    <img class="char" src="${IMG('char-' + p.char)}" style="--hue:${p.hue || 0}deg" alt="">
+    <div class="plate win"><span class="no">${esc(p.no)}</span>${esc(p.name)}<span class="s" style="color:${STATE_COLOR[p.state] || '#fff'}">${STATE_JA[p.state] || ''}</span></div>
+  </div>`;
+}
+// 社員はエージェント定義 1 つにつき 1 人。同時に何か所かで呼ばれたら分身する。
+// いちばん先に呼ばれた本人は staff:<エージェント>、分身は run:<セッション:エージェントID> で見分ける（席とテーブルの間を歩かせるため）
+const empKey = (seat, o, i) => i === 0 ? 'staff:' + seat.agent : 'run:' + o.key;
+function seatHTML(role, seat) {
+  const occ = seat.occupants || [];
+  const here = occ.map((o, i) => ({ o, i })).filter(x => !x.o.atTable);
+  const n = occ.length;
+  const badge = n > 1 ? `<span class="clone-badge win" title="同じ社員が ${n} か所で同時に作業中">分身 ×${n}</span>` : '';
+  if (n && !here.length) {
+    // 全員が会議室のテーブルに出かけている（席は空いている）
+    return `<div class="seat away-table" data-seat="${esc(seat.agent)}"><img class="desk" src="${IMG('prop-desk')}" alt=""><div class="screen"></div>${badge}
+      <img class="chair" src="${IMG('prop-chair')}" alt=""><div class="plate win">${esc(seat.name)}<span class="s" style="color:var(--gold)">会議中</span></div></div>`;
+  }
+  const main = here[0];
+  const o = main ? main.o : null;
+  const state = o ? o.state : seat.done ? 'done' : 'idle';
+  const bubble = o ? (actText(o.activity) || o.description) : '';
+  const key = main ? empKey(seat, o, main.i) : 'staff:' + seat.agent;
+  const clones = here.slice(1).map((x, k) => `<img class="char clone" data-emp="${esc(empKey(seat, x.o, x.i))}" src="${IMG('char-' + seat.char)}" style="right:${22 + k * 18}px" title="${esc('分身：' + x.o.description)}" alt="">`).join('');
+  return `<div class="seat ${state}" data-emp="${esc(key)}" title="${esc(o ? o.description : role.name + 'の' + seat.name + '（' + seat.agent + '）')}">
+    ${bubble ? `<div class="bubble">${esc(bubble)}</div>` : ''}${emote(state) ? `<span class="emote">${emote(state)}</span>` : ''}${badge}
+    <img class="desk" src="${IMG('prop-desk')}" alt=""><div class="screen"></div>${clones}
+    <img class="char" src="${IMG('char-' + seat.char)}" style="--hue:${role.hue}deg" alt="">
+    <div class="plate win">${esc(seat.name)}<span class="s" style="color:${STATE_COLOR[state]}">${STATE_JA[state]}</span></div>
+  </div>`;
+}
+
+// ---------- 社長室 ----------
+function secretaryLine(st) {
+  const c = counts(st);
+  const unread = st.reports.filter(r => r.unread).length;
+  const bg = st.tables.filter(t => t.background).length;
+  let s = `社長、いま案件は <b>${st.tables.length}件</b> 進行中、社員は <b>${c.work}人</b> 作業中です。`;
+  if (bg) s += `<br>${bg}件は会話が止まって見えますが、裏で社員が作業中です。`;
+  if (unread) s += `<br>報告が <b>${unread}件</b> トレイに届いています！`;
+  const next = upcoming(st)[0];
+  if (next) s += `<br>つぎは ${hm(next.p)}「${esc(next.t.title.replace(/^【[^】]*】/, '').slice(0, 16))}」です。`;
+  return s;
+}
+function ceoRoomHTML(st) {
+  const unread = st.reports.filter(r => r.unread).length;
+  return `<div class="room floor-carpet">
+    <div class="wall"><div class="room-sign win">👑 社長室<span class="cnt">報告待ちトレイ ${unread ? `<span style="color:var(--warn)">未読 ${unread}</span>` : 'は空'}</span></div>
+      <img class="deco" src="${IMG('prop-shelf')}" style="right:16px;bottom:-6px;height:96px"></div>
+    <div class="room-body ceo-body">
+      <div class="bossdesk"><img class="desk" src="${IMG('prop-boss-desk')}" alt="">
+        <div class="tray" data-open="reports" title="報告待ちトレイ"><img src="${IMG('prop-tray')}" alt="">${unread ? `<span class="badge">${unread}</span>` : ''}<span class="tag win">📥 報告待ち</span></div>
+      </div>
+      <div class="ceo" data-open="ceo"><img class="char" src="${IMG('char-ceo')}" alt=""><div class="plate win">👑 ${esc(st.office.ceoName)}（あなた）</div></div>
+      <div class="secretary" data-open="secretary"><div class="sec-say">${secretaryLine(st)}</div><img class="char" src="${IMG('char-secretary')}" alt=""><div class="plate win">秘書 ${esc(st.office.secretaryName)}</div></div>
+      <img class="ceo-plant deco" src="${IMG('prop-plant')}" alt="">
+    </div></div>`;
+}
+function punkRoomHTML(st) {
+  return `<div class="room punk" data-open="punk">
+    <div class="wall" style="background:none;border:0;height:48px"><div class="room-sign win">📚 パンクレコーズ<span class="cnt">みんなの知識の図書館</span></div></div>
+    <div class="punk-foot win">社員は仕事の前にここで調べ、終わったら <b>学びメモ</b> を置いていく。報告書もここに保存。<br>▶ クリックで中へ</div>
+  </div>`;
+}
+
+// ---------- 会議室 ----------
+function meetingHTML(st) {
+  const byTable = new Map(st.tables.map(t => [t.sid, []]));
+  for (const r of st.roles) for (const seat of r.seats) (seat.occupants || []).forEach((o, i) => {
+    if (o.atTable && byTable.has(o.sid)) byTable.get(o.sid).push({ r, seat, o, i });
+  });
+  const next = upcoming(st)[0];
+  const cols = taskColumns(st);
+  const wall = `
+    <div class="clickable" data-open="schedule" style="right:300px;bottom:4px"><img src="${IMG('prop-calendar')}" style="height:78px;display:block"><span class="tag win">📅 予定表</span></div>
+    <div class="clickable" data-open="tasks" style="right:170px;bottom:4px"><img src="${IMG('prop-kanban')}" style="height:76px;display:block"><span class="tag win">📋 タスク ${cols.doing.length}</span></div>
+    <div class="clickable" data-open="whiteboard" style="right:24px;bottom:4px"><img src="${IMG('prop-whiteboard')}" style="height:78px;display:block"><span class="tag win">📝 ホワイトボード</span></div>`;
+  const tables = st.tables.map(t => {
+    const d = dept(t.dept);
+    const atts = byTable.get(t.sid).map(({ r, seat, o, i }) => empHTML('att' + (i ? ' clone-att' : ''), {
+      emp: empKey(seat, o, i), state: o.state, char: seat.char, hue: r.hue, no: r.name, name: seat.name + (i ? '（分身）' : ''),
+      bubble: actText(o.activity) || o.description, tip: o.description,
+    })).join('');
+    const say = t.state === 'working' ? actText(t.activity) : t.bgShell ? actText(t.bgShell.activity) : t.background ? '社員の作業を待っています' : '社長の返事待ち';
+    return `<div class="mtable ${t.background ? 'bg' : ''}">
+      <div class="mtable-name win" style="border-color:${d.color}">${t.scheduledTaskId ? '⏰ ' : ''}${d.icon || ''} ${esc(t.title)}</div>
+      ${t.background ? '<div class="mtable-flag win">会話は止まって見えても裏で作業中</div>' : ''}
+      <div class="mt-row">
+        <div class="director ${t.bgShell ? 'working' : t.state}" data-dir="${esc(t.sid)}" title="${esc(t.title)}">
+          ${say ? `<div class="bubble">${esc(say)}</div>` : ''}${emote(t.state) ? `<span class="emote">${emote(t.state)}</span>` : ''}
+          <img class="char" src="${IMG('char-director')}" alt="">
+          <div class="plate win"><span class="no">ディレクター</span>${esc(t.director)}<span class="s" style="color:${STATE_COLOR[t.bgShell ? 'working' : t.state]}">${t.bgShell ? '裏で作業中' : STATE_JA[t.state]}</span></div>
+        </div>
+        <div class="round"><img src="${IMG('prop-round-table')}" alt=""></div>
+        <div class="attendees">${atts}</div>
+      </div></div>`;
+  }).join('');
+  const coming = (st.pendingCases || []).map(c => `<div class="mtable coming"><div class="mtable-name win">🚶 ${esc(c.title)}</div>
+      <div class="mt-row"><div class="director thinking"><div class="bubble">会議室に向かっています（${esc(c.workplaceName)}）</div><img class="char" src="${IMG('char-director')}" alt=""><div class="plate win"><span class="no">ディレクター</span>準備中</div></div>
+      <div class="round"><img src="${IMG('prop-round-table')}" alt=""></div></div></div>`).join('');
+  const failed = (st.failedCases || []).map(c => `<span class="chip2 win" style="color:var(--warn)" title="${esc(c.error)}">⚠ 「${esc(c.title)}」がうまく動きませんでした</span>`).join('');
+  const waiting = st.waitingTables.length ? `<div class="waiting-tables"><span style="color:var(--warn)">テーブルが満席（上限 ${st.office.maxTables}卓）で順番待ちの案件：</span>${st.waitingTables.map(w => `<span class="chip2 win">${esc(w.title)}</span>`).join('')}</div>` : '';
+  const active = st.tables.filter(t => t.state === 'working' || t.background).length;
+  return `<div class="room floor-wood full">
+    <div class="wall"><div class="room-sign win">🪑 会議室<span class="cnt">${st.tables.length} / ${st.office.maxTables}卓</span>${active ? `<span class="on">● ${active}卓で作業中</span>` : ''}<button class="btn call-btn" data-newcase>📣 ディレクターを呼ぶ</button></div>${wall}</div>
+    <div class="room-body"><div class="tables">${tables}${coming}${tables || coming ? '' : '<div class="win" style="margin:auto;font-size:13px;color:var(--muted)">いま進行中の案件はありません</div>'}</div>${waiting}${failed ? `<div class="waiting-tables">${failed}</div>` : ''}</div></div>`;
+}
+
+// ---------- 執務フロア ----------
+function floorHTML(st) {
+  const teams = st.roles.map(r => {
+    const busy = r.seats.filter(s => (s.occupants || []).length).length;
+    return `<div class="team ${busy ? 'lit' : ''}"><div class="team-name win" data-team="${esc(r.id)}" title="${esc(r.name)}チームの紹介を見る">${esc(r.name)}<span class="cnt">${r.seats.length}人${busy ? '・' + busy + '人出勤' : ''}</span><span class="info">ⓘ</span></div>
+      <div class="seats">${r.seats.map(s => seatHTML(r, s)).join('')}</div></div>`;
+  }).join('');
+  const working = st.roles.reduce((n, r) => n + r.seats.reduce((m, s) => m + (s.occupants || []).length, 0), 0);
+  return `<div class="room floor-check full">
+    <div class="wall"><div class="room-sign win">💼 執務フロア<span class="cnt">エージェント 1 つにつき社員 1 人。同時に呼ばれたら分身します</span>${working ? `<span class="on">● ${working}人出勤中</span>` : ''}<button class="btn call-btn" data-zukan>📇 社員図鑑</button></div>
+      <img class="deco" src="${IMG('prop-shelf')}" style="right:20px;bottom:-6px;height:96px"><img class="deco" src="${IMG('prop-coffee')}" style="right:150px;bottom:2px;height:70px"></div>
+    <div class="room-body floor-body">${teams}</div></div>`;
+}
+
+// ---------- 描きかえ（席とテーブルの間を歩いて移動する） ----------
+function renderMap(st) {
+  const before = new Map();
+  const where = el => el.closest('.mtable') ? 'table' : 'seat';
+  document.querySelectorAll('#map [data-emp]').forEach(el => before.set(el.dataset.emp, { r: el.getBoundingClientRect(), w: where(el) }));
+  $('#map').innerHTML = `${ceoRoomHTML(st)}${punkRoomHTML(st)}${meetingHTML(st)}${floorHTML(st)}`;
+  document.querySelectorAll('#map [data-emp]').forEach(el => {
+    const prev = before.get(el.dataset.emp);
+    if (!prev || prev.w === where(el)) return; // 席とテーブルを行き来したときだけ歩かせる
+    const b = prev.r, a = el.getBoundingClientRect();
+    const dx = b.left - a.left, dy = b.top - a.top;
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+    el.style.transition = 'none'; el.style.transform = `translate(${dx}px, ${dy}px)`; el.style.zIndex = 20;
+    el.querySelector('.char')?.classList.add('walker');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      el.style.transition = 'transform 1.4s ease-in-out'; el.style.transform = '';
+      setTimeout(() => { el.style.zIndex = ''; el.querySelector('.char')?.classList.remove('walker'); }, 1500);
+    }));
+  });
+}
+
+// ---------- 集計 ----------
+function counts(st) {
+  let work = 0;
+  for (const t of st.tables) if (t.state === 'working' || t.bgShell) work++;
+  for (const r of st.roles) for (const s of r.seats) for (const o of s.occupants || []) if (isActive(o.state)) work++;
+  return { work };
+}
+function upcoming(st) {
+  const items = [];
+  for (const t of st.schedule) for (const p of t.planned) if (p > st.now) items.push({ p, t });
+  return items.sort((a, b) => a.p - b.p);
+}
+function taskColumns(st) {
+  const d0 = new Date(st.now); d0.setHours(0, 0, 0, 0);
+  const end = d0.getTime() + 86400e3;
+  const todo = upcoming(st).filter(x => x.p < end).map(x => ({ title: x.t.title, who: `⏰ ${hm(x.p)} に開始予定` }));
+  const doing = [], done = [];
+  for (const s of st.sessions) {
+    if (s.state === 'working') doing.push({ title: s.title, who: `ディレクター：${actText(s.activity)}` });
+    for (const a of s.subagents) {
+      const c = { title: a.description || a.agentType, who: `${a.agentType}（${s.title.slice(0, 18)}）` };
+      if (isActive(a.state)) doing.push(c); else if (a.state === 'done') done.push(c);
+    }
+  }
+  for (const t of st.schedule) for (const r of t.runs) if (!r.running && r.start >= d0.getTime()) done.push({ title: t.title, who: `⏰ ${hm(r.start)}〜${hm(r.end)}` });
+  return { todo, doing, done };
+}
+
+// ---------- 右の欄 ----------
+function renderSide(st) {
+  const unread = st.reports.filter(r => r.unread);
+  $('#sideRep').innerHTML = (unread.length ? unread : st.reports).slice(0, 4).map(r => `<div class="member" data-rep="${esc(r.sid)}"><img src="${IMG('prop-report')}" alt=""><div><div class="nm">${r.unread ? '<span class="new">NEW</span>' : ''}${esc(r.title)}</div><div class="sub">ディレクター ${esc(r.director)}・${ago(r.ts)}</div></div></div>`).join('') || '<div class="none">報告はありません</div>';
+  const rows = [];
+  for (const t of st.tables) rows.push({ attr: `data-dir="${esc(t.sid)}"`, img: 'char-director', nm: t.title, sub: t.bgShell ? `ディレクター ${t.director}・${actText(t.bgShell.activity)}` : `ディレクター ${t.director}`, state: t.bgShell ? 'working' : t.state });
+  for (const r of st.roles) for (const s of r.seats) (s.occupants || []).forEach((o, i) => rows.push({ attr: `data-emp="${esc(empKey(s, o, i))}"`, img: 'char-' + s.char, nm: o.description || r.name, sub: `${r.name}の${s.name}${i ? '（分身）' : ''}`, state: o.state, hue: r.hue }));
+  rows.sort((a, b) => isActive(b.state) - isActive(a.state));
+  $('#members').innerHTML = rows.map(r => `<div class="member" ${r.attr}><img src="${IMG(r.img)}" style="filter:hue-rotate(${r.hue || 0}deg)" alt=""><div><div class="nm">${esc(r.nm)}</div><div class="sub">${esc(r.sub)}</div></div><span class="stt" style="color:${STATE_COLOR[r.state]}">${STATE_JA[r.state]}</span></div>`).join('') || '<div class="none">誰もいません</div>';
+  $('#next').innerHTML = upcoming(st).slice(0, 6).map(({ p, t }) => {
+    const d = new Date(p);
+    return `<div class="next-item"><span class="when">${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]}) ${hm(p)}</span><span>${esc(t.title.replace(/^【[^】]*】/, ''))}</span><span class="in">${until(p)}</span></div>`;
+  }).join('') || '<div class="none">予定はありません</div>';
+  $('#nTable').textContent = st.tables.length; $('#nWork').textContent = counts(st).work; $('#nRep').textContent = unread.length;
+}
+
+// ---------- まど ----------
+function deptColor(id) { return dept(id).color || '#aaa'; }
+const runBtn = t => t.runningNow ? '<span class="runbtn on" title="今すぐ実行で動いています">⏳</span>' : `<button class="runbtn" data-run-task="${esc(t.id)}" title="今すぐ実行">▶</button>`;
+async function runTaskNow(id) {
+  const t = STATE.schedule.find(x => x.id === id);
+  if (!t || !confirm(`「${t.title}」を今すぐ実行しますか？\n\n裏で Claude Code が動き、使用量を使います。タスクの手順どおり最後まで進めます（公開まで自動のタスクは公開までします）。`)) return;
+  try {
+    const r = await (await fetch('/api/schedule/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })).json();
+    if (r.error) return toast('動かせませんでした：' + r.error);
+    toast(`「${t.title}」を今すぐ実行しました。会議室にディレクターが向かっています`);
+    poll();
+  } catch { toast('サーバーにつながりませんでした'); }
+}
+function scheduleHTML(st) {
+  const tabs = `<div class="tabs"><button data-sv="day" class="${SCHED_VIEW === 'day' ? 'on' : ''}">今日</button><button data-sv="week" class="${SCHED_VIEW === 'week' ? 'on' : ''}">今週</button></div>`;
+  const d0 = new Date(st.now); d0.setHours(0, 0, 0, 0);
+  if (SCHED_VIEW === 'week') {
+    let h = '<div class="week">';
+    for (let i = 0; i < 7; i++) {
+      const ds = d0.getTime() + i * 86400e3, d = new Date(ds);
+      const items = [];
+      for (const t of st.schedule) for (const p of t.planned) if (p >= ds && p < ds + 86400e3) items.push({ p, t });
+      items.sort((a, b) => a.p - b.p);
+      h += `<div class="wday ${i === 0 ? 'today' : ''}"><h3>${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）</h3>${items.map(({ p, t }) => `<div class="chip ${p < st.now ? 'past' : ''}" style="border-color:${deptColor(t.dept)}"><span class="tm">${hm(p)}</span> ${esc(t.title.replace(/^【[^】]*】/, ''))}</div>`).join('')}</div>`;
+    }
+    return `<h2 class="win-title">スケジュール表</h2>${tabs}${h}</div>`;
+  }
+  const t0 = d0.getTime(), span = 86400e3, pct = t => (t - t0) / span * 100;
+  let rows = '';
+  for (const t of st.schedule) {
+    const c = deptColor(t.dept);
+    let m = '';
+    for (const p of t.planned) if (p >= t0 && p < t0 + span) m += `<div class="mark" style="left:${pct(p)}%;border-color:${c};${p <= st.now ? 'background:' + c : ''}" title="予定 ${hm(p)}"></div>`;
+    for (const r of t.runs) {
+      const s = Math.max(r.start, t0), e = Math.min(Math.max(r.end, r.start + 60e3), t0 + span);
+      if (e > t0 && s < t0 + span) m += `<div class="run ${r.running ? 'running' : ''}" style="left:${pct(s)}%;width:${Math.max(.4, pct(e) - pct(s))}%;background:${c}" title="${hm(r.start)}〜${hm(r.end)}${r.running ? '（実行中）' : ''}"></div>`;
+    }
+    rows += `<div class="tl-row"><div class="tl-name">${runBtn(t)}${t.enabled ? '' : '⏸ '}${esc(t.title)}</div><div class="tl-track">${m}</div></div>`;
+  }
+  const hours = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${h / 24 * 100}%">${h}時</span>`).join('');
+  return `<h2 class="win-title">スケジュール表</h2>${tabs}
+    <div class="tl-axis"><div></div><div class="tl-hours">${hours}</div></div>
+    <div class="tl-wrap"><div class="nowline" style="left:calc(210px + (100% - 210px) * ${pct(st.now) / 100})"></div>${rows || '<div class="none">スケジュールはありません</div>'}</div>
+    <p class="note">◇ 予定 ／ ■ 実際に動いた時間（点滅は実行中）／ 赤い線が今 ／ ▶ を押すと、時刻を待たずに今すぐ動かします（会議室にディレクターが来て、終わると報告トレイに届きます）</p>`;
+}
+function tasksHTML(st) {
+  const c = taskColumns(st);
+  const col = (title, list, color) => `<div class="kcol" style="border-color:${color}"><h3 style="color:${color}">${title}（${list.length}）</h3>${list.map(x => `<div class="card">${esc(x.title)}<div class="who">${esc(x.who)}</div></div>`).join('') || '<div class="none">なし</div>'}</div>`;
+  return `<h2 class="win-title">タスクボード</h2><div class="kanban">${col('今日これから', c.todo, 'var(--idle)')}${col('作業中', c.doing, 'var(--work)')}${col('終わった', c.done, 'var(--done)')}</div>`;
+}
+function whiteboardHTML(st) {
+  const bgs = st.tables.filter(t => t.background);
+  return `<h2 class="win-title">ホワイトボード</h2><dl class="dl">
+    <dt>進行中の案件</dt><dd>${st.tables.length}件（テーブルの上限 ${st.office.maxTables}卓）</dd>
+    <dt>作業中の社員</dt><dd>${counts(st).work}人</dd>
+    <dt>気をつけたい所</dt><dd>${bgs.length ? bgs.map(t => '・' + esc(t.title) + ' は会話が止まって見えるけど、社員がまだ作業中').join('<br>') : 'いまは特になし'}</dd></dl>`;
+}
+function findEmp(key) {
+  for (const r of STATE.roles) for (const s of r.seats) {
+    if (key === 'staff:' + s.agent) return { r, s, o: (s.occupants || [])[0] || null };
+    const o = (s.occupants || []).find(x => 'run:' + x.key === key);
+    if (o) return { r, s, o };
+  }
+  return null;
+}
+function empDetailHTML(key) {
+  const f = findEmp(key);
+  if (!f) return '<div class="none">もう退勤しました</div>';
+  const { r, s, o } = f, occ = s.occupants || [];
+  const state = o ? o.state : s.done ? 'done' : 'idle';
+  const jobs = occ.map((x, i) => `<div class="job"><b>${i ? '分身' + i : '本人'}</b>：${esc(x.description || '—')}<div class="sub">案件「${esc(x.sessionTitle)}」・${esc(actText(x.activity) || '—')}・${x.atTable ? '会議室' : '自席'}・${ago(x.lastTs)}</div></div>`).join('');
+  return `<div class="detail-head"><img src="${IMG('char-' + s.char)}" style="filter:hue-rotate(${r.hue}deg)" alt=""><div style="flex:1"><h2 class="win-title">${esc(s.name)}<span style="font-size:13px;color:var(--muted);margin-left:8px">${esc(r.name)}チーム</span></h2><dl class="dl">
+    <dt>エージェント</dt><dd>${esc(s.agent)}</dd>
+    <dt>じょうたい</dt><dd style="color:${STATE_COLOR[state]}">${STATE_JA[state]}${occ.length > 1 ? `（分身して ${occ.length} か所で作業中）` : ''}</dd>
+    ${occ.length ? `<dt>いまの仕事</dt><dd>${jobs}</dd>` : s.done ? `<dt>さっきの仕事</dt><dd>${esc(s.done.description)}（${esc(s.done.sessionTitle)}）</dd>` : ''}</dl>
+    <p class="note">${occ.length ? '' : '席で待機中です。'}社員は呼ばれるたびに新しく出勤し、仕事が終わると記憶を持たずに退勤します。知識は本人ではなくパンクレコーズにためます。</p>
+    <div class="rep-actions"><button class="btn" data-zukan="${esc(s.agent)}">📇 図鑑で紹介を見る</button><button class="btn" data-chat="emp:${esc(s.agent)}">💬 ${esc(s.name)}に話しかける</button></div></div></div>`;
+}
+function dirDetailHTML(sid) {
+  const t = STATE.tables.find(x => x.sid === sid);
+  const s = STATE.sessions.find(x => x.id === sid);
+  if (!t && !s) return '<div class="none">この案件はもう片付きました</div>';
+  const x = t || s;
+  const atts = STATE.roles.flatMap(r => r.seats.flatMap(se => (se.occupants || []).filter(o => o.sid === sid).map(() => `${r.name}の${se.name}`)));
+  return `<div class="detail-head"><img src="${IMG('char-director')}" alt=""><div style="flex:1"><h2 class="win-title">${esc(x.title)}</h2><dl class="dl">
+    <dt>ディレクター</dt><dd>${esc(t ? t.director : '—')}</dd>
+    <dt>じょうたい</dt><dd style="color:${STATE_COLOR[x.state]}">${STATE_JA[x.state]}</dd>
+    <dt>いまやっていること</dt><dd>${esc(actText(x.activity) || '—')}</dd>
+    ${t && t.bgShell ? `<dt>裏の作業</dt><dd style="color:var(--work)">${esc(actText(t.bgShell.activity))}（${t.bgShell.count}本のコマンドが動いている）</dd>` : ''}
+    <dt>テーブルの社員</dt><dd>${esc(atts.join('、') || 'なし')}</dd>
+    <dt>フォルダ</dt><dd>${esc(x.cwd || '—')}</dd>
+    <dt>最後の動き</dt><dd>${hm(x.lastTs)}（${ago(x.lastTs)}）</dd></dl>
+    <div class="rep-actions"><button class="btn" data-chat="dir:${esc(sid)}">💬 ディレクターと話す</button></div>
+    <p class="note">案件ごとのくわしいことはディレクターに、全部の案件のまとめは秘書に聞きます。</p></div></div>`;
+}
+function secretaryHTML(st) {
+  return `<div class="detail-head"><img src="${IMG('char-secretary')}" alt=""><div style="flex:1"><h2 class="win-title">秘書 ${esc(st.office.secretaryName)}</h2>
+    <div class="paper" style="max-height:none">${secretaryLine(st)}</div>
+    <div class="rep-actions"><button class="btn" data-speak-sec>🔊 読み上げる</button></div>
+    <p class="note">秘書はどの案件にも属さず、全部の案件の様子と報告、パンクレコーズを見て答える係です。いまは画面の数字からまとめています。💬 秘書と話す機能は次の段階でつけます。</p></div></div>`;
+}
+function ceoHTML(st) {
+  return `<div class="detail-head"><img src="${IMG('char-ceo')}" alt=""><div style="flex:1"><h2 class="win-title">${esc(st.office.ceoName)}（あなた）</h2>
+    <dl class="dl"><dt>進行中の案件</dt><dd>${st.tables.length}件</dd><dt>未読の報告</dt><dd>${st.reports.filter(r => r.unread).length}件</dd><dt>社員</dt><dd>${st.roles.reduce((n, r) => n + r.seats.length, 0)}人（${st.roles.length}チーム）</dd></dl>
+    <p class="note">案件ごとの報告はディレクターに、全部の案件のまとめは秘書に聞きます。</p></div></div>`;
+}
+function reportsHTML(st) {
+  const list = st.reports;
+  return `<h2 class="win-title">📥 報告待ちトレイ</h2>
+    <div class="rep-list">${list.map(r => `<div class="rep ${r.unread ? '' : 'read'}" data-rep="${esc(r.sid)}"><img src="${IMG('prop-report')}" alt="">
+      <div style="min-width:0"><div class="t">${r.unread ? '<span class="new">未読</span>' : ''}${esc(r.title)}</div><div class="p">${esc(r.preview)}</div></div>
+      <div class="w">ディレクター ${esc(r.director)}<br>${ago(r.ts)}</div></div>`).join('') || '<div class="none">報告はありません</div>'}</div>
+    <p class="note">終わった案件（直近 3 日）のディレクターの最後の報告です。</p>`;
+}
+function mdLite(text) {
+  const lines = esc(text).split('\n');
+  let html = '', inList = false, inCode = false;
+  for (let l of lines) {
+    if (l.startsWith('```')) { inCode = !inCode; html += inCode ? '<pre><code>' : '</code></pre>'; continue; }
+    if (inCode) { html += l + '\n'; continue; }
+    l = l.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<u>$1</u>');
+    const li = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
+    if (li) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${li[1]}</li>`; continue; }
+    if (inList) { html += '</ul>'; inList = false; }
+    const h = l.match(/^(#{1,4})\s+(.*)/);
+    if (h) { html += `<h4>${h[2]}</h4>`; continue; }
+    html += l.trim() ? `<div>${l}</div>` : '<div style="height:.6em"></div>';
+  }
+  if (inList) html += '</ul>';
+  return html;
+}
+function reportHTML() {
+  if (!REPORT) return '<div class="none">読み込み中…</div>';
+  if (REPORT.error) return `<div class="none">${esc(REPORT.error)}</div>`;
+  const r = REPORT;
+  return `<div class="rep-head"><img src="${IMG('prop-report')}" alt=""><div><h2 class="win-title" style="margin:0">${esc(r.title)} の報告</h2>
+    <div style="color:var(--muted);font-size:12px">ディレクター ${esc(r.director || '—')}・${new Date(r.ts).toLocaleString('ja-JP')}</div></div></div>
+    <div class="paper">${mdLite(r.text)}</div>
+    <div class="rep-actions">
+      <button class="btn" data-back>← トレイへ</button>
+      <button class="btn" data-speak>🔊 読み上げる</button>
+      <button class="btn" data-save>📚 パンクレコーズに保存</button>
+      <button class="btn" data-unread>未読に戻す</button>
+      <button class="btn" data-chat="dir:${esc(r.sid)}">💬 ディレクターと話す</button>
+    </div>`;
+}
+function punkHTML() {
+  const p = PUNK;
+  const link = path => `obsidian://open?vault=${encodeURIComponent(p.vaultName)}&file=${encodeURIComponent(path.replace(/\.md$/, ''))}`;
+  const name = path => path.split('/').pop().replace(/\.md$/, '');
+  const homeLinks = p ? [...p.home.matchAll(/\[\[([^\]|#]+)(?:\|([^\]]+))?\]\]/g)].map(m => ({ f: m[1], label: m[2] || m[1].split('/').pop() })).filter((l, i, a) => a.findIndex(x => x.f === l.f) === i) : [];
+  return `<div class="punk-hero"><h2 class="win">📚 パンクレコーズ</h2></div>
+    ${!p ? '<div class="none">読み込み中…</div>' : `
+    <div class="punk-grid">
+      <div class="box"><h3>📖 使い方と目次</h3>${p.home ? `<a href="${link(p.homePath)}">▶ ${esc(name(p.homePath))} を Obsidian で開く</a>` : '<div class="none">目次のノートがまだありません</div>'}
+        ${homeLinks.slice(0, 20).map(l => `<a href="obsidian://open?vault=${encodeURIComponent(p.vaultName)}&file=${encodeURIComponent(l.f)}">・${esc(l.label)}</a>`).join('')}</div>
+      <div class="box"><h3>📄 報告書（新しい順）</h3>${p.reports.map(f => `<a href="${link(f)}">・${esc(name(f))}</a>`).join('') || '<div class="none">まだありません（トレイの報告から保存できます）</div>'}
+        <h3 style="margin-top:10px">📝 学びメモ（新しい順）</h3>${p.memos.map(f => `<a href="${link(f)}">・${esc(name(f))}</a>`).join('') || '<div class="none">まだありません</div>'}</div>
+    </div>`}
+    <p class="note">全社共通の知識（方針・トーン・ルール）と役職別のコツは、今ある Obsidian のノートをそのまま使います。どこに何があるかは「使い方と目次」にまとめています。</p>`;
+}
+function renderModal() {
+  if (!MODAL || !STATE) return;
+  if (MODAL === 'report' || MODAL === 'punk' || MODAL === 'chat' || MODAL === 'newcase' || MODAL === 'zukan') return; // 中身は自分で描く（3 秒ごとに描きかえない）
+  let h = '';
+  if (MODAL === 'schedule') h = scheduleHTML(STATE);
+  else if (MODAL === 'tasks') h = tasksHTML(STATE);
+  else if (MODAL === 'whiteboard') h = whiteboardHTML(STATE);
+  else if (MODAL === 'reports') h = reportsHTML(STATE);
+  else if (MODAL === 'secretary') h = secretaryHTML(STATE);
+  else if (MODAL === 'ceo') h = ceoHTML(STATE);
+  else if (MODAL.startsWith('emp:')) h = empDetailHTML(MODAL.slice(4));
+  else if (MODAL.startsWith('dir:')) h = dirDetailHTML(MODAL.slice(4));
+  $('#modalBody').innerHTML = h;
+}
+function openModal(k) { MODAL = k; renderModal(); $('#modalBg').classList.add('open'); }
+function closeModal() { MODAL = null; $('#modalBg').classList.remove('open'); ttsStop(); }
+async function openReport(sid) {
+  MODAL = 'report'; REPORT = null; $('#modalBody').innerHTML = reportHTML(); $('#modalBg').classList.add('open');
+  try { const r = await fetch('/api/report?sid=' + encodeURIComponent(sid)); REPORT = await r.json(); } catch { REPORT = { error: '読み込めませんでした' }; }
+  if (MODAL !== 'report') return;
+  $('#modalBody').innerHTML = reportHTML();
+  if (!REPORT.error) {
+    fetch('/api/report/read', { method: 'POST', body: JSON.stringify({ sid }) }).then(poll);
+    if (TTS_ON) speak(`${REPORT.title}の報告です。` + REPORT.text);
+  }
+}
+async function openPunk() {
+  MODAL = 'punk'; $('#modalBody').innerHTML = punkHTML(); $('#modalBg').classList.add('open');
+  try { PUNK = await (await fetch('/api/punk')).json(); } catch { PUNK = null; }
+  if (MODAL === 'punk') $('#modalBody').innerHTML = punkHTML();
+}
+
+function render() { if (!STATE) return; renderMap(STATE); renderSide(STATE); renderModal(); }
+
+// 見本モード（?demo を付けて開く）: 架空の案件と社員を出して、席とテーブルの行き来を見せる
+const DEMO = new URLSearchParams(location.search).has('demo');
+let DEMO_TICK = 0;
+function demo(j) {
+  DEMO_TICK++;
+  const sid = 'demo-1', sid2 = 'demo-2';
+  j.tables.push({ sid, title: 'ハリポタ解説 第12回（見本）', dept: 'video', state: 'working', activity: { verb: '部下に依頼', detail: '台本のチェック' }, director: 'ケイ', lastTs: j.now, background: false });
+  j.tables.push({ sid: sid2, title: 'イーロン週報 11/27（見本）', dept: 'video', state: 'idle', activity: null, director: 'サラ', lastTs: j.now, background: true });
+  const put = (roleId, num, s, desc, verb, on = true) => {
+    const r = j.roles.find(x => x.id === roleId); if (!r || !on) return;
+    const seat = r.seats[0];
+    const o = { key: 'd' + roleId + num, sid: s, state: 'working', activity: { verb, detail: '' }, description: desc, sessionTitle: s, atTable: true, roleId, lastTs: j.now, agentType: seat.agent };
+    seat.occupants = [...(seat.occupants || []), o]; seat.occupant = seat.occupants[0];
+  };
+  const phase = Math.floor(DEMO_TICK / 3) % 3; // 9 秒ごとに入れかわる
+  put('script', 1, sid, '台本を読んで直すところを挙げる', '台本を読んでいる');
+  put('script', 2, sid, '後半の台本をチェック', '資料を読んでいる', phase !== 2);
+  put('fact', 1, sid, '年号と出来事を確かめる', 'ネットで調べもの', phase >= 1);
+  put('trend', 1, sid2, '今週のニュースを集める', 'ネットで調べもの');
+  put('yomi', 1, sid, '読み間違いを探す', '資料を読んでいる', phase === 0);
+  put('script', 3, sid2, '別の案件の台本をチェック', '台本を読んでいる', phase === 2);
+}
+
+// ---------- 社員図鑑（チームの紹介） ----------
+let ZUKAN = null;
+async function openZukan(opt = {}) {
+  ttsStop();
+  MODAL = 'zukan'; $('#modalBg').classList.add('open');
+  if (!ZUKAN) $('#modalBody').innerHTML = '<div class="none" style="padding:20px">社員名簿を開いています…</div>';
+  try { ZUKAN = await (await fetch('/api/staff')).json(); } catch { /* 前のまま */ }
+  if (MODAL !== 'zukan') return;
+  if (!ZUKAN) { $('#modalBody').innerHTML = '<div class="none">読み込めませんでした</div>'; return; }
+  $('#modalBody').innerHTML = zukanHTML(opt);
+  if (opt.agent) document.getElementById('zk-' + opt.agent)?.scrollIntoView({ block: 'center' });
+}
+function zukanHTML(opt) {
+  const team = opt.team && ZUKAN.teams.find(t => t.id === opt.team);
+  const teams = team ? [team] : ZUKAN.teams;
+  const now = STATE ? STATE.roles : [];
+  const busyOf = a => { for (const r of now) for (const s of r.seats) if (s.agent === a) return (s.occupants || []).length; return 0; };
+  const nav = ZUKAN.teams.map(t => `<button class="zchip ${team && team.id === t.id ? 'on' : ''}" data-zukan-team="${esc(t.id)}">${esc(t.name)}</button>`).join('');
+  const card = m => {
+    const n = busyOf(m.agent);
+    return `<div class="zcard ${opt.agent === m.agent ? 'hl' : ''}" id="zk-${esc(m.agent)}">
+      <img src="${IMG('char-' + m.char)}" alt="">
+      <div class="zbody"><div class="zname">${esc(m.name)}${m.newcomer ? ' <span class="tag2" style="color:var(--warn)">新人・名簿にまだいない</span>' : ''}
+        <span class="tag2">${m.kind === 'custom' ? '自分で作った社員' : m.kind === 'builtin' ? 'Claude Code に最初からいる社員' : '定義が見つからない'}</span>
+        ${n ? `<span class="tag2" style="color:var(--work)">● ${n > 1 ? '分身して ' + n + ' か所で' : ''}作業中</span>` : ''}</div>
+        <div class="zid">${esc(m.agent)}${m.model ? '・' + esc(m.model) : ''}</div>
+        <div class="zdesc">${esc(m.description)}</div>
+        <dl class="dl zdl">
+          <dt>使える道具</dt><dd>${esc(m.tools.join('、') || '—')}</dd>
+          ${m.usedBy.length ? `<dt>呼ばれる場面</dt><dd>${m.usedBy.map(x => 'スキル ' + esc(x)).join('、')}</dd>` : ''}
+          ${m.heads.length ? `<dt>仕事の決まり</dt><dd>${m.heads.map(esc).join(' ／ ')}</dd>` : ''}
+          <dt>この 7 日</dt><dd>${m.week ? m.week + ' 回出勤' : '出勤なし'}${m.lastSeen ? '（最後は ' + ago(m.lastSeen) + '）' : ''}</dd>
+        </dl>
+        <div class="rep-actions"><button class="btn" data-chat="emp:${esc(m.agent)}">💬 ${esc(m.name)}に話しかける</button></div></div></div>`;
+  };
+  return `<div class="zukan"><h2 class="win-title">📇 社員図鑑${team ? `：${esc(team.name)}チーム` : ''}</h2>
+    <div class="znav"><button class="zchip ${team ? '' : 'on'}" data-zukan-team="">全員</button>${nav}</div>
+    <p class="note">社員は ~/.claude/agents にあるエージェント定義（と Claude Code に最初からいるエージェント）です。1 つの定義につき 1 人。同時に何か所かで呼ばれると分身して働きます。名前とチームは roles.json で変えられます。「この 7 日」はフックの記録から数えています。</p>
+    ${teams.map(t => `<div class="zteam"><h3>${esc(t.name)}<span class="cnt">${t.staff.length}人</span></h3>${t.staff.map(card).join('')}</div>`).join('')}</div>`;
+}
+
+// ---------- 新しい案件（会議室にディレクターを呼ぶ） ----------
+async function openNewCase() {
+  ttsStop();
+  MODAL = 'newcase'; $('#modalBg').classList.add('open');
+  $('#modalBody').innerHTML = '<div class="none" style="padding:20px">準備中…</div>';
+  let wps = [];
+  try { wps = (await (await fetch('/api/cases')).json()).workplaces || []; } catch { /* なし */ }
+  if (MODAL !== 'newcase') return;
+  $('#modalBody').innerHTML = `<div class="newcase">
+    <div class="chat-head"><img src="${IMG('char-director')}" alt=""><div><h2 class="win-title" style="margin:0">📣 会議室にディレクターを呼ぶ</h2>
+      <div class="sub">新しい案件を始めます。ディレクターがその場所の決まり（CLAUDE.md とスキル）に従って進め、社長の OK が必要なところまで来たら、報告トレイに報告を届けます。</div></div></div>
+    <label>仕事の場所</label>
+    <select id="ncPlace">${wps.map(w => `<option value="${esc(w.id)}" ${w.default ? 'selected' : ''}>${esc(w.name)}（${esc(w.hint)}）</option>`).join('')}</select>
+    <label>案件の名前（なくてもよい）</label>
+    <input id="ncTitle" placeholder="例: ハリポタ解説 ダンブルドアの嘘">
+    <label>ディレクターへの指示</label>
+    <textarea id="ncText" placeholder="例: ダンブルドアがハリーについた嘘をテーマに、解説動画を 1 本作って。まず構成案を見せて。"></textarea>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" data-nc-go>会議室に呼ぶ</button><button class="btn" data-chat="secretary">秘書に相談する</button></div>
+    <div class="hint">裏で Claude Code（コマンド版）が Auto モードで動き、使用量を使います。途中で質問はできないので、決めてほしいところで止まって報告します。続きは報告の「💬 ディレクターと話す」から頼めます。秘書に「〇〇の動画を作って」と言っても呼べます。</div></div>`;
+  setTimeout(() => $('#ncText')?.focus(), 50);
+}
+async function startNewCase() {
+  const text = $('#ncText').value.trim();
+  if (!text) return toast('指示を書いてください');
+  const btn = document.querySelector('[data-nc-go]'); btn.disabled = true;
+  try {
+    const r = await (await fetch('/api/case/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workplace: $('#ncPlace').value, title: $('#ncTitle').value.trim(), instruction: text }) })).json();
+    if (r.error) { btn.disabled = false; return toast('呼べませんでした：' + r.error); }
+    closeModal(); toast(`「${r.case.title}」の案件で、ディレクターを会議室に呼びました`);
+    if (TTS_ON) speak('ディレクターを会議室に呼びました。');
+    poll();
+  } catch { btn.disabled = false; toast('サーバーにつながりませんでした'); }
+}
+
+// ---------- 会話（秘書・ディレクター・社員と話す） ----------
+let CHAT = null;
+function chatMeta(key) {
+  const st = STATE;
+  if (key === 'secretary') return { name: `秘書 ${st.office.secretaryName}`, img: 'char-secretary', sub: '全部の案件の様子・報告・予定をまとめて答えます。「〇〇の動画を作って」のように新しい仕事を頼むと、ディレクターを会議室に呼んで引きつぎます。' };
+  if (key.startsWith('dir:')) {
+    const sid = key.slice(4);
+    const t = st.tables.find(x => x.sid === sid), r = st.reports.find(x => x.sid === sid), s = st.sessions.find(x => x.id === sid);
+    const live = s && s.live;
+    return { name: `ディレクター ${(t && t.director) || (r && r.director) || ''}`, img: 'char-director',
+      sub: `案件「${(t && t.title) || (r && r.title) || (s && s.title) || ''}」の続きとして話します。${live ? 'この案件はデスクトップアプリで開いたままなので、分かれた続き（コピー）として話します。' : ''}続きの作業を頼むこともできます（許可が必要なコマンドは実行できないことがあります）。` };
+  }
+  if (key.startsWith('emp:')) {
+    const id = key.slice(4);
+    const r = st.roles.find(x => x.seats.some(se => se.agent === id)) || st.roles.find(x => x.id === id);
+    const seat = r && (r.seats.find(se => se.agent === id) || r.seats[0]);
+    return { name: r && seat ? `${r.name}の${seat.name}` : '社員', img: 'char-' + (seat ? seat.char : 'helper'),
+      sub: 'パンクレコーズ（会社の図書館）を読んでから答えます。社員は前の会話を覚えていないので、知識は図書館にためています。' };
+  }
+  return { name: '？', img: 'char-helper', sub: '' };
+}
+function chatLogHTML() {
+  const c = CHAT;
+  const who = m => m.role === 'user' ? `${STATE.office.ceoName}（あなた）` : c.name;
+  let h = c.messages.map(m => `<div class="msg ${m.role} ${m.error ? 'error' : ''}"><div class="who">${esc(who(m))}</div>${esc(m.text)}</div>`).join('');
+  if (c.busy && c.partial) h += `<div class="msg assistant partial"><div class="who">${esc(c.name)}（書いている途中）</div>${esc(c.partial)}</div>`;
+  return h || `<div class="none" style="padding:10px">まだ話していません。下の欄に書いて送ってください。</div>`;
+}
+function renderChat(scroll = true) {
+  if (MODAL !== 'chat' || !CHAT) return;
+  if (!$('#chatLog')) {
+    $('#modalBody').innerHTML = `<div class="chat">
+      <div class="chat-head"><img src="${IMG(CHAT.img)}" alt=""><div><h2 class="win-title" style="margin:0">💬 ${esc(CHAT.name)}</h2><div class="sub">${esc(CHAT.sub)}</div></div></div>
+      <div class="chat-log" id="chatLog"></div>
+      <div class="chat-status" id="chatStatus"></div>
+      <div class="chat-input"><textarea id="chatText" placeholder="話しかける内容（Ctrl + Enter で送る）"></textarea>
+        <div class="col"><button class="btn" data-chat-send>送る</button><button class="btn" data-chat-reset title="会話を最初からにする">新しく</button></div></div>
+      <div class="chat-hint">話すと、裏で Claude Code（コマンド版）が動き、使用量を使います。まどを閉じても仕事は続きます。</div></div>`;
+  }
+  $('#chatLog').innerHTML = chatLogHTML();
+  const stEl = $('#chatStatus');
+  stEl.textContent = CHAT.busy ? (CHAT.status || '考え中…') : '';
+  stEl.classList.toggle('busy', CHAT.busy);
+  document.querySelector('[data-chat-send]').disabled = CHAT.busy;
+  if (scroll) $('#chatLog').scrollTop = 1e9;
+}
+async function readNdjson(resp, onEv) {
+  const reader = resp.body.getReader(), dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line.trim()) { try { onEv(JSON.parse(line)); } catch { /* 途中 */ } } }
+  }
+}
+function chatEvent(key, ev) {
+  if (!CHAT || CHAT.key !== key) return;
+  if (ev.type === 'status') CHAT.status = ev.text;
+  else if (ev.type === 'text') CHAT.partial = (CHAT.partial ? CHAT.partial + '\n\n' : '') + ev.text;
+  else if (ev.type === 'done') {
+    CHAT.busy = false; CHAT.partial = ''; CHAT.status = '';
+    if (ev.started) poll();
+    if (!ev.idle) {
+      CHAT.messages.push({ role: 'assistant', text: ev.text || '', error: ev.error || undefined });
+      if (TTS_ON && ev.text && !ev.error && MODAL === 'chat') speak(ev.text);
+    }
+  }
+  renderChat();
+}
+async function openChat(key) {
+  ttsStop();
+  MODAL = 'chat'; CHAT = { key, ...chatMeta(key), messages: [], busy: false, status: '', partial: '' };
+  $('#modalBody').innerHTML = ''; $('#modalBg').classList.add('open');
+  renderChat();
+  try {
+    const j = await (await fetch('/api/chat?key=' + encodeURIComponent(key))).json();
+    if (!CHAT || CHAT.key !== key) return;
+    Object.assign(CHAT, { messages: j.messages || [], busy: j.busy, status: j.status, partial: j.partial });
+    renderChat();
+    if (j.busy) readNdjson(await fetch('/api/chat/listen?key=' + encodeURIComponent(key)), ev => chatEvent(key, ev));
+  } catch { /* 表示だけ */ }
+  setTimeout(() => $('#chatText')?.focus(), 50);
+}
+async function sendChat() {
+  const ta = $('#chatText'); const text = ta.value.trim();
+  if (!text || !CHAT || CHAT.busy) return;
+  const key = CHAT.key;
+  ttsStop();
+  ta.value = '';
+  CHAT.messages.push({ role: 'user', text }); CHAT.busy = true; CHAT.status = '考え中…'; CHAT.partial = '';
+  renderChat();
+  try {
+    const resp = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, message: text }) });
+    if (!resp.ok) { const j = await resp.json().catch(() => ({})); return chatEvent(key, { type: 'done', error: 'fail', text: j.error || '送れませんでした' }); }
+    await readNdjson(resp, ev => chatEvent(key, ev));
+  } catch { chatEvent(key, { type: 'done', error: 'fail', text: 'サーバーにつながりませんでした' }); }
+}
+document.addEventListener('keydown', e => { if (e.target && e.target.id === 'chatText' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendChat(); } });
+
+// 「報告が届きました」の知らせ。Claude Office の窓が何枚開いていても 1 回だけ読むよう、サーバーに「最初の 1 枚か」を聞いてから読む
+async function announce(rep) {
+  try {
+    const r = await (await fetch('/api/announce', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: rep.sid + ':' + rep.ts }) })).json();
+    if (!r.first) return;
+  } catch { return; }
+  speak(`社長、${rep.title.replace(/^【[^】]*】/, '')}の報告が届きました。`);
+}
+let SEEN_REPORTS = null;
+let POLL_SEQ = 0, POLL_SHOWN = 0;
+async function poll() {
+  const seq = ++POLL_SEQ;
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    // 何回か同時に問い合わせたとき、あとから届いた古い答えで画面を戻さない（戻すと同じ報告を 2 回知らせてしまう）
+    if (seq < POLL_SHOWN) return;
+    POLL_SHOWN = seq;
+    if (DEMO) demo(j);
+    const first = !STATE;
+    STATE = j; render();
+    if (first) loadEvents(); // 役職の名前がわかってから出来事を描く
+    // 新しい報告が届いたら、ひと言だけ読み上げる
+    const unread = j.reports.filter(x => x.unread);
+    if (SEEN_REPORTS) {
+      const fresh = unread.filter(x => !SEEN_REPORTS.has(x.sid + ':' + x.ts));
+      if (fresh.length && TTS_ON && !TTS.audio && MODAL !== 'report') announce(fresh[0]);
+    }
+    if (!SEEN_REPORTS) SEEN_REPORTS = new Set();
+    for (const x of j.reports) SEEN_REPORTS.add(x.sid + ':' + x.ts); // 一度知らせた報告は忘れない
+    $('#status').innerHTML = `<span style="color:var(--muted);font-size:12px">更新 ${hm(j.now)}</span>`;
+  } catch (e) { $('#status').innerHTML = '<span class="err">サーバーにつながりません</span>'; }
+}
+
+document.addEventListener('click', async e => {
+  const t = e.target;
+  if (t.closest('#ttsBtn')) { TTS_ON = !TTS_ON; store('tts', TTS_ON ? 'on' : 'off'); ttsButton(); if (!TTS_ON) ttsStop(); return; }
+  const ck = t.closest('[data-chat]'); if (ck) return openChat(ck.dataset.chat);
+  if (t.closest('[data-newcase]')) return openNewCase();
+  const rt = t.closest('[data-run-task]'); if (rt) return runTaskNow(rt.dataset.runTask);
+  const zk = t.closest('[data-zukan]'); if (zk) return openZukan({ agent: zk.dataset.zukan || '' });
+  const zt = t.closest('[data-zukan-team]'); if (zt) { $('#modalBody').innerHTML = zukanHTML({ team: zt.dataset.zukanTeam }); $('#modalBody').parentElement.scrollTop = 0; return; }
+  const tm = t.closest('[data-team]'); if (tm) return openZukan({ team: tm.dataset.team });
+  if (t.closest('[data-nc-go]')) return startNewCase();
+  if (t.closest('[data-chat-send]')) return sendChat();
+  if (t.closest('[data-chat-reset]')) {
+    if (!CHAT || CHAT.busy) return;
+    await fetch('/api/chat/reset', { method: 'POST', body: JSON.stringify({ key: CHAT.key }) });
+    CHAT.messages = []; renderChat(); return toast('会話を最初からにしました');
+  }
+  const rep = t.closest('[data-rep]'); if (rep) return openReport(rep.dataset.rep);
+  if (t.closest('[data-speak]')) { if (TTS.audio || t.closest('[data-speak]').textContent.includes('止める')) return ttsStop(); return speak(`${REPORT.title}の報告です。` + REPORT.text); }
+  if (t.closest('[data-speak-sec]')) { const d = document.createElement('div'); d.innerHTML = secretaryLine(STATE).replace(/<br>/g, '\n'); return speak(d.textContent); }
+  if (t.closest('[data-back]')) { ttsStop(); return openModal('reports'); }
+  if (t.closest('[data-unread]')) { await fetch('/api/report/read', { method: 'POST', body: JSON.stringify({ sid: REPORT.sid, unread: true }) }); toast('未読に戻しました'); poll(); return; }
+  if (t.closest('[data-save]')) {
+    const r = await (await fetch('/api/report/save', { method: 'POST', body: JSON.stringify({ sid: REPORT.sid }) })).json();
+    return toast(r.ok ? `パンクレコーズに保存しました：${r.path}` : `保存できませんでした：${r.error}`);
+  }
+  const o = t.closest('[data-open]');
+  if (o) { const k = o.dataset.open; return k === 'punk' ? openPunk() : k === 'secretary' ? openChat('secretary') : openModal(k); }
+  const emp = t.closest('[data-emp]'); if (emp) return openModal('emp:' + emp.dataset.emp);
+  const dir = t.closest('[data-dir]'); if (dir) return openModal('dir:' + dir.dataset.dir);
+  const sv = t.closest('[data-sv]'); if (sv) { SCHED_VIEW = sv.dataset.sv; return renderModal(); }
+  if (t.id === 'modalBg' || t.id === 'modalX') closeModal();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+ttsButton();
+setInterval(() => { $('#clock').textContent = new Date().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }, 1000);
+// ---------- フックからの知らせ（すぐに画面を読み直す） ----------
+const EV_ICON = { SessionStart: '🪑', SessionEnd: '🚪', SubagentStart: '🏃', SubagentStop: '👋', Stop: '📄' };
+function sessTitle(sid) {
+  const s = STATE && STATE.sessions.find(x => x.id === sid);
+  const r = STATE && STATE.reports.find(x => x.sid === sid);
+  return (s && s.title) || (r && r.title) || '';
+}
+function roleNameOf(type) {
+  if (!STATE || !type) return type || '';
+  const t = type.toLowerCase();
+  const r = STATE.roles.find(r => r.agents.some(a => a.toLowerCase() === t));
+  return r ? r.name : type;
+}
+async function loadEvents() {
+  try {
+    const list = await (await fetch('/api/events?n=12')).json();
+    $('#events').innerHTML = list.map(e => {
+      const who = e.agentType ? roleNameOf(e.agentType) : (sessTitle(e.session) || '').replace(/^【[^】]*】/, '').slice(0, 18);
+      return `<div class="next-item"><span class="when" style="width:46px">${hm(e.ts)}</span><span>${EV_ICON[e.event] || '・'} ${esc(e.label)}${who ? `<span style="color:var(--muted)">（${esc(who)}）</span>` : ''}</span></div>`;
+    }).join('') || '<div class="none">まだ出来事はありません（フックからの知らせを待っています）</div>';
+  } catch { /* 次の知らせで */ }
+}
+let quick = null;
+function startStream() {
+  const es = new EventSource('/api/stream');
+  es.onopen = () => { $('#live').textContent = '● リアルタイム'; $('#live').style.color = 'var(--work)'; };
+  es.onmessage = () => {
+    // 出来事のすぐあとと、少しあと（ファイルが書かれるのを待って）の 2 回読み直す
+    clearTimeout(quick); quick = setTimeout(() => { poll(); loadEvents(); }, 150);
+    setTimeout(poll, 1800);
+  };
+  es.onerror = () => { $('#live').textContent = '（3 秒ごとに更新）'; $('#live').style.color = 'var(--muted)'; };
+}
+startStream(); loadEvents(); setInterval(loadEvents, 30000);
+poll(); setInterval(poll, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "_説明": "部署（部屋）の決め方。上から順に見て、最初に当てはまった部屋に入る。match は、作業フォルダ・セッション名・エージェントの種類・スケジュール名のどれかに含まれる文字（大文字小文字は区別しない）。",
+  "departments": [
+    { "id": "video",   "name": "動画制作部",     "icon": "🎬", "color": "#e8735a", "floor": "wood",   "lead": "video",   "match": ["解説動画", "explainer", "youtube", "yt-", "動画", "ハリー", "ハリポタ", "イーロン", "channel-"] },
+    { "id": "note",    "name": "note 編集部",    "icon": "📝", "color": "#5a9be8", "floor": "carpet", "lead": "writer",  "match": ["note-", "note 記事", "PMのAI研究室"] },
+    { "id": "general", "name": "総務・経費部",   "icon": "🧾", "color": "#9b7be0", "floor": "check",  "lead": "account", "match": ["expense", "経費", "総務", "bizcore"] },
+    { "id": "dev",     "name": "開発部",         "icon": "💻", "color": "#4fb38a", "floor": "carpet", "lead": "dev",     "match": ["\\dev\\", "/dev/", "yoshida-app", "pera", "claude-office"] },
+    { "id": "office",  "name": "社長室・その他", "icon": "🏢", "color": "#a0a4ab", "floor": "wood",   "lead": "leader",  "match": [] }
+  ],
+  "agentColors": {
+    "general-purpose": "#7c8593",
+    "Explore": "#3fa7c9",
+    "Plan": "#c9a13f",
+    "web-fetch": "#6a8fd6"
+  },
+  "_キャラの説明": "サブエージェントの種類（名前に含まれる文字）→ キャラ。上から順に見る。キャラは leader / video / writer / research / account / dev / helper / planner",
+  "agentChars": [
+    ["fact", "research"], ["explore", "research"], ["web-fetch", "research"], ["scout", "research"], ["research", "research"],
+    ["frame", "video"], ["video", "video"], ["thumbnail", "video"],
+    ["writer", "writer"], ["note-", "writer"], ["yomi", "writer"], ["script", "writer"],
+    ["analyst", "planner"], ["plan", "planner"], ["strategist", "planner"],
+    ["review", "leader"], ["checker", "leader"],
+    ["guide", "dev"], ["code", "dev"],
+    ["expense", "account"],
+    ["", "helper"]
+  ]
+}

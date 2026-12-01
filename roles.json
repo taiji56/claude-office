@@ -1,0 +1,23 @@
+{
+  "_説明": "役職（チーム）と社員。社員はエージェント定義 1 つにつき 1 人（staff の agent がエージェントの種類の名前、name が社員の名前）。同じ社員が同時に何か所かで呼ばれたら、画面では分身して見せる。match は名前に含まれる文字。どれにも当てはまらないエージェントは default の役職に、種類の名前のまま入る。char は public/img/char-*.png（leader / video / writer / research / account / dev / helper / planner / editor）。",
+  "maxTables": 5,
+  "tableIdleMin": 10,
+  "reportDays": 3,
+  "directorNames": ["ジン", "ケイ", "マオ", "レン", "ナギ", "サラ", "イオ", "ミナト", "アサヒ", "スズ"],
+  "secretaryName": "ポワン",
+  "ceoName": "社長",
+  "roles": [
+    { "id": "trend",    "name": "ネタ探し",     "char": "research", "hue": 0,   "staff": [{ "agent": "youtube-trend-scout", "name": "ハル" }] },
+    { "id": "bench",    "name": "伸びる型の研究", "char": "planner", "hue": 0,   "staff": [{ "agent": "youtube-benchmark-analyst", "name": "ミオ" }, { "agent": "youtube-thumbnail-analyst", "name": "カイ" }] },
+    { "id": "planrev",  "name": "構成チェック",  "char": "leader",  "hue": 0, "staff": [{ "agent": "explainer-plan-reviewer", "name": "ナナ" }] },
+    { "id": "fact",     "name": "事実確認",      "char": "research", "hue": 0, "staff": [{ "agent": "explainer-fact-checker", "name": "シオン" }] },
+    { "id": "script",   "name": "台本チェック",  "char": "writer",   "hue": 0,   "staff": [{ "agent": "explainer-script-reviewer", "name": "アオイ" }] },
+    { "id": "yomi",     "name": "読みチェック",  "char": "helper",   "hue": 0, "staff": [{ "agent": "explainer-yomi-checker", "name": "コト" }] },
+    { "id": "frame",    "name": "画面チェック",  "char": "video",    "hue": 0,   "staff": [{ "agent": "explainer-frame-checker", "name": "ルカ" }, { "agent": "explainer-package-checker", "name": "メイ" }] },
+    { "id": "analyst",  "name": "数字の分析",    "char": "account",  "hue": 0,   "staff": [{ "agent": "youtube-analyst", "name": "サク" }] },
+    { "id": "note",     "name": "note 編集",     "char": "writer",   "hue": 0, "staff": [{ "agent": "note-article-reviewer", "name": "モモ" }, { "agent": "note-reader-persona", "name": "リン" }, { "agent": "note-strategist", "name": "ノア" }] },
+    { "id": "explore",  "name": "調べもの",      "char": "dev",      "hue": 0,   "staff": [{ "agent": "Explore", "name": "ジュン" }, { "agent": "Plan", "name": "エマ" }, { "agent": "claude-code-guide", "name": "タク" }, { "agent": "web-fetch", "name": "ソラ" }] },
+    { "id": "editor",   "name": "編集長",        "char": "editor",   "hue": 0,   "match": ["editor"], "staff": [{ "agent": "editor-in-chief", "name": "フミ" }] },
+    { "id": "helper",   "name": "なんでも係",    "char": "dev",   "hue": 0,   "default": true, "staff": [{ "agent": "general-purpose", "name": "ユウ" }, { "agent": "claude", "name": "マコ" }, { "agent": "statusline-setup", "name": "ゲン" }] }
+  ]
+}

@@ -1,0 +1,8 @@
+# 会話・出来事・案件の記録（この PC の中だけのもの）
+data/
+# この PC 専用の設定（見本は local.example.json）
+local.json
+# 開発のメモ
+PLAN.md
+node_modules/
+*.log

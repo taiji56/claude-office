@@ -1,0 +1,28 @@
+{
+  "_説明": "この PC 専用の設定の見本。setup.ps1 が local.json にコピーする（すでにあれば何もしない）。roles.json の同じ項目を上書きする。パスの先頭の ~ はユーザーのフォルダ（C:\\Users\\<名前>）になる。",
+  "workplaces": [
+    {
+      "id": "docs",
+      "name": "ドキュメント",
+      "default": true,
+      "cwd": "~\\Documents",
+      "permission": "auto",
+      "hint": "ふだんの仕事（調べもの・資料づくりなど）"
+    },
+    {
+      "id": "office",
+      "name": "Claude Office の開発",
+      "cwd": "C:\\dev\\claude-office",
+      "permission": "auto",
+      "hint": "この Claude Office 自体を直す・機能を足す"
+    }
+  ],
+  "punkRecords": {
+    "_説明": "会社の知識を置く Obsidian の保管庫。使わないなら vault を空にする。",
+    "vault": "~\\Documents\\Obsidian Vault",
+    "vaultName": "Obsidian Vault",
+    "home": "50_パンクレコーズ/00_パンクレコーズの使い方.md",
+    "reportsDir": "50_パンクレコーズ/報告書",
+    "memosDir": "50_パンクレコーズ/学びメモ"
+  }
+}
