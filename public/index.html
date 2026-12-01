@@ -27,6 +27,8 @@ button { font: inherit; }
 .btn:hover { border-color: var(--gold); color: var(--gold); }
 .btn:disabled { opacity: .4; cursor: default; border-color: #777; color: #aaa; }
 .btn.on { border-color: var(--work); color: var(--work); }
+.speed { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #fff; }
+.speed select { background: #1d2140; color: #fff; border: 2px solid #fff; border-radius: 7px; padding: 2px 4px; cursor: pointer; font: inherit; }
 
 /* ---- 画面の骨組み ---- */
 .app { display: grid; grid-template-columns: minmax(0,1fr) 320px; grid-template-rows: auto minmax(0,1fr); height: 100vh; gap: 10px; padding: 10px; }
@@ -66,11 +68,11 @@ button { font: inherit; }
 .bubble { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); width: max-content; max-width: 150px; background: #fff; color: #1a1a2a; border: 2px solid #11131f; border-radius: 8px; padding: 3px 7px 4px; font-size: 11.5px; line-height: 1.3;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
 .emote { position: absolute; z-index: 6; right: 4px; top: 34px; font-size: 17px; animation: float 2s ease-in-out infinite; }
-.working > .char, .working .char.walker { animation: bob .6s steps(2) infinite; }
+.working > .char, .working .char.walker, .char.walker { animation: bob .6s steps(2) infinite; }
 .idle > .char { filter: hue-rotate(var(--hue, 0deg)) saturate(.8) brightness(.95) drop-shadow(0 3px 0 rgba(0,0,0,.3)); }
 [data-emp], .director, .ceo, .secretary { cursor: pointer; }
 [data-emp]:hover .plate, .director:hover .plate, .ceo:hover .plate, .secretary:hover .plate { border-color: var(--gold); }
-@keyframes bob { 0% { transform: translateY(0); } 100% { transform: translateY(-3px); } }
+@keyframes bob { 0% { margin-bottom: 0; } 100% { margin-bottom: 3px; } } /* transform（中央寄せ）と translate（歩く）を邪魔しないよう margin で上下させる */
 @keyframes glow { from { opacity: .55; } to { opacity: 1; } }
 @keyframes blink { 50% { opacity: .35; } }
 @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
@@ -286,6 +288,7 @@ button { font: inherit; }
     <div class="st">作業中の社員 <span class="n" id="nWork" style="color:var(--work)">0</span></div>
     <div class="st">未読の報告 <span class="n" id="nRep" style="color:var(--warn)">0</span></div>
     <button class="btn" id="ttsBtn" title="報告書の読み上げ（VOICEVOX）">🔊 読み上げ オン</button>
+    <label class="speed" title="読み上げの速さ">速さ <select id="ttsSpeed"><option value="0.8">×0.8</option><option value="1.0">×1.0</option><option value="1.1">×1.1</option><option value="1.2">×1.2</option><option value="1.3">×1.3</option><option value="1.4">×1.4</option><option value="1.5">×1.5</option><option value="1.6">×1.6</option><option value="1.8">×1.8</option><option value="2.0">×2.0</option></select></label>
     <div class="st" id="status"></div>
     <div class="clock" id="clock"></div>
   </div>
@@ -321,6 +324,7 @@ function emote(state) { return state === 'idle' ? '☕' : state === 'thinking' ?
 
 // ---------- 読み上げ（VOICEVOX） ----------
 let TTS_ON = store('tts') !== 'off';
+let TTS_SPEED = store('ttsSpeed') || '1.3';
 const TTS = { token: 0, audio: null, el: null };
 function ttsButton() { const b = $('#ttsBtn'); b.textContent = TTS_ON ? '🔊 読み上げ オン' : '🔇 読み上げ オフ'; b.classList.toggle('on', TTS_ON); }
 function plain(md) {
@@ -355,7 +359,7 @@ async function speak(text) {
   if (!TTS_ON) { toast('読み上げはオフになっています（上のボタンでオンにできます）'); return; }
   const my = TTS.token, parts = chunks(text);
   document.querySelectorAll('[data-speak]').forEach(b => b.textContent = '⏳ 準備中（止める）');
-  const load = s => fetch('/api/tts?text=' + encodeURIComponent(s)).then(r => { if (!r.ok) throw new Error('voicevox'); return r.blob(); });
+  const load = s => fetch('/api/tts?speed=' + TTS_SPEED + '&text=' + encodeURIComponent(s)).then(r => { if (!r.ok) throw new Error('voicevox'); return r.blob(); });
   try {
     let next = parts.length ? load(parts[0]) : null;
     for (let i = 0; i < parts.length; i++) {
@@ -499,22 +503,26 @@ function floorHTML(st) {
 }
 
 // ---------- 描きかえ（席とテーブルの間を歩いて移動する） ----------
+// 動かすのは人（.char）だけ。机・いす・名札はその場に残す
 function renderMap(st) {
   const before = new Map();
   const where = el => el.closest('.mtable') ? 'table' : 'seat';
-  document.querySelectorAll('#map [data-emp]').forEach(el => before.set(el.dataset.emp, { r: el.getBoundingClientRect(), w: where(el) }));
+  const body = el => el.matches('img.char') ? el : el.querySelector('.char') || el;
+  document.querySelectorAll('#map [data-emp]').forEach(el => before.set(el.dataset.emp, { r: body(el).getBoundingClientRect(), w: where(el) }));
   $('#map').innerHTML = `${ceoRoomHTML(st)}${punkRoomHTML(st)}${meetingHTML(st)}${floorHTML(st)}`;
   document.querySelectorAll('#map [data-emp]').forEach(el => {
     const prev = before.get(el.dataset.emp);
     if (!prev || prev.w === where(el)) return; // 席とテーブルを行き来したときだけ歩かせる
-    const b = prev.r, a = el.getBoundingClientRect();
+    const ch = body(el);
+    const b = prev.r, a = ch.getBoundingClientRect();
     const dx = b.left - a.left, dy = b.top - a.top;
     if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-    el.style.transition = 'none'; el.style.transform = `translate(${dx}px, ${dy}px)`; el.style.zIndex = 20;
-    el.querySelector('.char')?.classList.add('walker');
+    // transform は足ぶみ（bob）のアニメーションが使うので、移動は translate で重ねる
+    ch.style.transition = 'none'; ch.style.translate = `${dx}px ${dy}px`; ch.style.zIndex = 30; el.style.zIndex = 20;
+    ch.classList.add('walker');
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      el.style.transition = 'transform 1.4s ease-in-out'; el.style.transform = '';
-      setTimeout(() => { el.style.zIndex = ''; el.querySelector('.char')?.classList.remove('walker'); }, 1500);
+      ch.style.transition = 'translate 1.4s ease-in-out'; ch.style.translate = '0px 0px';
+      setTimeout(() => { el.style.zIndex = ''; ch.style.zIndex = ''; ch.style.translate = ''; ch.style.transition = ''; ch.classList.remove('walker'); }, 1500);
     }));
   });
 }
@@ -1026,6 +1034,8 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 ttsButton();
+$('#ttsSpeed').value = TTS_SPEED;
+$('#ttsSpeed').addEventListener('change', e => { TTS_SPEED = e.target.value; store('ttsSpeed', TTS_SPEED); if (TTS_ON) { ttsStop(); speak('この速さで読みます。'); } });
 setInterval(() => { $('#clock').textContent = new Date().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }, 1000);
 // ---------- フックからの知らせ（すぐに画面を読み直す） ----------
 const EV_ICON = { SessionStart: '🪑', SessionEnd: '🚪', SubagentStart: '🏃', SubagentStop: '👋', Stop: '📄' };

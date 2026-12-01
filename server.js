@@ -253,7 +253,7 @@ function loadDesktopSessions() {
       const s = {
         desktopId: o.sessionId, cliSessionId: o.cliSessionId, title: o.title, cwd: o.cwd,
         createdAt: o.createdAt, lastActivityAt: o.lastActivityAt, isArchived: !!o.isArchived,
-        scheduledTaskId: o.scheduledTaskId || null, model: o.model,
+        scheduledTaskId: o.scheduledTaskId || null, model: o.model, lastFocusedAt: o.lastFocusedAt || 0,
       };
       all.push(s);
       if (s.cliSessionId) byCli.set(s.cliSessionId, s);
@@ -534,7 +534,12 @@ function buildOffice(now, sessions, transcripts, desktop, live) {
     for (const r of reports) if (now - r.ts > 2 * 3600e3) readState[r.sid] = r.ts;
     writeReadState(readState);
   }
-  for (const r of reports) r.unread = r.ts > (readState[r.sid] || 0);
+  // Claude アプリでそのセッションを開いた（報告のあとに見た）なら既読。ただし Office で「未読に戻す」を押したあとに開き直すまでは未読のまま
+  for (const r of reports) {
+    const focus = desktop.byCli.get(r.sid)?.lastFocusedAt || 0;
+    const seenInApp = focus >= r.ts && focus > (readState['!' + r.sid] || 0);
+    r.unread = r.ts > (readState[r.sid] || 0) && !seenInApp;
+  }
   reports.sort((a, b) => b.ts - a.ts);
 
   return {
@@ -597,10 +602,10 @@ function vvRequest(pathname, body) {
     req.end(body || '');
   });
 }
-async function tts(text, speaker) {
+async function tts(text, speaker, speed) {
   const sp = Number(speaker) || VOICEVOX.speaker;
   const q = JSON.parse((await vvRequest(`/audio_query?text=${encodeURIComponent(text)}&speaker=${sp}`)).toString('utf8'));
-  q.speedScale = VOICEVOX.speed; q.prePhonemeLength = 0.05; q.postPhonemeLength = 0.05;
+  q.speedScale = Math.min(2, Math.max(0.5, Number(speed) || VOICEVOX.speed)); q.prePhonemeLength = 0.05; q.postPhonemeLength = 0.05;
   return vvRequest(`/synthesis?speaker=${sp}`, JSON.stringify(q));
 }
 // ---------- フックからの出来事（出勤・退勤・案件の開始と終了） ----------
@@ -655,7 +660,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/report/read' && req.method === 'POST') {
       const { sid, unread } = await readBody(req);
       const st = readReadState() || {};
-      if (unread) delete st[sid]; else st[sid] = Date.now();
+      if (unread) { delete st[sid]; st['!' + sid] = Date.now(); } else { st[sid] = Date.now(); delete st['!' + sid]; }
       writeReadState(st);
       return sendJson(res, 200, { ok: true });
     }
@@ -727,7 +732,7 @@ const server = http.createServer(async (req, res) => {
       const text = String(url.searchParams.get('text') || '').slice(0, 300);
       if (!text.trim()) return sendJson(res, 400, { error: 'text がありません' });
       try {
-        const wav = await tts(text, url.searchParams.get('speaker'));
+        const wav = await tts(text, url.searchParams.get('speaker'), url.searchParams.get('speed'));
         res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' });
         return res.end(wav);
       } catch (e) { return sendJson(res, 503, { error: 'VOICEVOX につながりません（VOICEVOX を起動してください）' }); }
