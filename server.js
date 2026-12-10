@@ -646,7 +646,7 @@ function buildOffice(now, sessions, transcripts, desktop, live) {
   for (const s of sessions) for (const a of s.subagents) if (a.state === 'done') doneBy.set(String(a.agentType).toLowerCase(), { description: a.description, sessionTitle: s.title });
   const known = new Set(R.roles.flatMap(r => r.agents.map(a => a.toLowerCase())));
   const roles = R.roles.map(role => {
-    const staff = role.staff.map(m => ({ agent: m.agent, name: m.name, char: m.char || role.char }));
+    const staff = role.staff.map(m => ({ agent: m.agent, name: m.name, duty: m.duty || '', char: m.char || role.char }));
     // 名簿にないエージェントが呼ばれたら、default の役職に種類の名前のまま席を作る
     if (role.default) for (const x of active) {
       const t = String(x.a.agentType);
@@ -656,7 +656,7 @@ function buildOffice(now, sessions, transcripts, desktop, live) {
       id: role.id, name: role.name, char: role.char, hue: role.hue || 0, agents: staff.map(m => m.agent),
       seats: staff.map((m, i) => {
         const occ = byAgent.get(m.agent.toLowerCase()) || [];
-        return { num: i + 1, agent: m.agent, name: m.name, char: m.char, temp: !!m.temp, occupants: occ, occupant: occ[0] || null, done: occ.length ? null : doneBy.get(m.agent.toLowerCase()) || null };
+        return { num: i + 1, agent: m.agent, name: m.name, duty: m.duty || '', char: m.char, temp: !!m.temp, occupants: occ, occupant: occ[0] || null, done: occ.length ? null : doneBy.get(m.agent.toLowerCase()) || null };
       }),
     };
   });

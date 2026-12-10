@@ -38,10 +38,12 @@
       "staff": [
         {
           "agent": "youtube-benchmark-analyst",
+          "duty": "伸びる動画担当",
           "name": "ミオ"
         },
         {
           "agent": "youtube-thumbnail-analyst",
+          "duty": "伸びるサムネ担当",
           "name": "カイ"
         }
       ]
@@ -102,10 +104,12 @@
       "staff": [
         {
           "agent": "explainer-frame-checker",
+          "duty": "コマ担当",
           "name": "ルカ"
         },
         {
           "agent": "explainer-package-checker",
+          "duty": "サムネと中身担当",
           "name": "メイ"
         }
       ]
@@ -130,14 +134,17 @@
       "staff": [
         {
           "agent": "note-article-reviewer",
+          "duty": "編集者目線担当",
           "name": "モモ"
         },
         {
           "agent": "note-reader-persona",
+          "duty": "読者目線担当",
           "name": "リン"
         },
         {
           "agent": "note-strategist",
+          "duty": "戦略担当",
           "name": "ノア"
         }
       ]
@@ -150,18 +157,22 @@
       "staff": [
         {
           "agent": "Explore",
+          "duty": "ファイル探し担当",
           "name": "ジュン"
         },
         {
           "agent": "Plan",
+          "duty": "計画担当",
           "name": "エマ"
         },
         {
           "agent": "claude-code-guide",
+          "duty": "使い方案内担当",
           "name": "タク"
         },
         {
           "agent": "web-fetch",
+          "duty": "ページ読み担当",
           "name": "ソラ"
         }
       ]
@@ -174,10 +185,12 @@
       "staff": [
         {
           "agent": "youtube-growth-manager",
+          "duty": "KPI担当",
           "name": "ヒロ"
         },
         {
           "agent": "channel-concept-validator",
+          "duty": "新チャンネル検証担当",
           "name": "ケン"
         }
       ]
@@ -230,14 +243,17 @@
       "staff": [
         {
           "agent": "general-purpose",
+          "duty": "調べて作業担当",
           "name": "ユウ"
         },
         {
           "agent": "claude",
+          "duty": "何でも担当",
           "name": "マコ"
         },
         {
           "agent": "statusline-setup",
+          "duty": "ステータスライン担当",
           "name": "ゲン"
         }
       ]

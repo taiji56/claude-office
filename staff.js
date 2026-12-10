@@ -70,7 +70,7 @@ module.exports = function staffDirectory({ loadRoles, recentEvents }) {
       const t = m.agent.toLowerCase();
       const mine = ev.filter(e => e.event === 'SubagentStart' && String(e.agentType || '').toLowerCase() === t);
       return {
-        agent: m.agent, name: m.name, char: m.char || r.char, newcomer: !!m.newcomer,
+        agent: m.agent, name: m.name, duty: m.duty || '', char: m.char || r.char, newcomer: !!m.newcomer,
         kind: def ? 'custom' : b ? 'builtin' : 'unknown',
         description: (def && def.description) || (b && b.description) || '（説明がありません）',
         tools: def ? (def.tools.length ? def.tools.map(x => TOOL_JA[x] || x) : ['すべての道具']) : b ? b.tools : [],
@@ -82,6 +82,6 @@ module.exports = function staffDirectory({ loadRoles, recentEvents }) {
   }));
   // スキル図鑑: スキルごとに、そのスキルの中で呼ばれる人材
   const all = teams.flatMap(t => t.staff.map(m => ({ ...m, team: t.name })));
-  const skillList = skills.map(sk => ({ name: sk.name, description: sk.description, users: all.filter(m => m.usedBy.includes(sk.name)).map(m => ({ agent: m.agent, name: m.name, team: m.team })) }));
+  const skillList = skills.map(sk => ({ name: sk.name, description: sk.description, users: all.filter(m => m.usedBy.includes(sk.name)).map(m => ({ agent: m.agent, name: m.name, duty: m.duty, team: m.team })) }));
   return { teams, skills: skillList };
 };
