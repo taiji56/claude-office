@@ -651,13 +651,16 @@ function buildOffice(now, sessions, transcripts, desktop, live) {
     // 名簿にないエージェントが呼ばれたら、default の役職に種類の名前のまま席を作る
     if (role.default) for (const x of active) {
       const t = String(x.a.agentType);
-      if (!known.has(t.toLowerCase()) && roleOf(R.roles, t) === role && !staff.some(m => m.agent.toLowerCase() === t.toLowerCase())) staff.push({ agent: t, name: t, char: role.char, temp: true });
+      if (!known.has(t.toLowerCase()) && roleOf(R.roles, t) === role && !staff.some(m => m.agent.toLowerCase() === t.toLowerCase())) {
+        const keep = R.barkeep && R.barkeep.agent && R.barkeep.agent.toLowerCase() === t.toLowerCase();
+        staff.push(keep ? { agent: t, name: '店主' + (R.barkeep.name || ''), duty: '酒場', char: role.char, temp: true, barkeep: true } : { agent: t, name: t, char: role.char, temp: true });
+      }
     }
     return {
       id: role.id, name: role.name, char: role.char, hue: role.hue || 0, agents: staff.map(m => m.agent),
       seats: staff.map((m, i) => {
         const occ = byAgent.get(m.agent.toLowerCase()) || [];
-        return { num: i + 1, agent: m.agent, name: m.name, duty: m.duty || '', char: m.char, temp: !!m.temp, occupants: occ, occupant: occ[0] || null, done: occ.length ? null : doneBy.get(m.agent.toLowerCase()) || null };
+        return { num: i + 1, agent: m.agent, name: m.name, duty: m.duty || '', char: m.char, temp: !!m.temp, barkeep: !!m.barkeep, occupants: occ, occupant: occ[0] || null, done: occ.length ? null : doneBy.get(m.agent.toLowerCase()) || null };
       }),
     };
   });
@@ -766,7 +769,7 @@ function barkeepInfo() {
   const rs = readReadState() || {};
   const key = 'bar:' + (latest ? latest.sid : '');
   return {
-    enabled: true, name: B.name || '店主', taskId: B.taskId, taskName: (task && (task.displayName || task.id)) || B.taskId,
+    enabled: true, name: B.name || '店主', agent: B.agent || '', taskId: B.taskId, taskName: (task && (task.displayName || task.id)) || B.taskId,
     latest, prop, running, next, vaultName: R.punk.vaultName || '',
     unread: !!latest && latest.ts > (rs[key] || 0),
   };

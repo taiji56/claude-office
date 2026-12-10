@@ -20,6 +20,7 @@
   "barkeep": {
     "_説明": "酒場の店主。人材とスキル全体を見直す週 1 の定期実行（taskId）の報告と、保管庫の dir にある店主の提案（YYYY-MM-DD_店主の提案.md）を店主から聞く。定義は ~/.claude/agents/tavern-master.md",
     "name": "バルド",
+    "agent": "tavern-master",
     "taskId": "tavern-master",
     "dir": "50_パンクレコーズ/店主の提案"
   },

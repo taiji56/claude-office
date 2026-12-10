@@ -273,6 +273,7 @@ button, select, input, textarea { font: inherit; }
 .bar .bottles { position: absolute; left: 22px; top: -6px; font-size: 22px; letter-spacing: 6px; filter: saturate(.8); }
 .bar .keep { position: relative; width: 150px; height: 200px; flex: none; }
 .bar .keep .sprite { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); height: 200px; animation: polish 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
+.bar .keep-out { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); white-space: nowrap; text-align: center; color: var(--gold); font-size: 13px; }
 .bar .counter { position: relative; z-index: 3; height: 128px; margin-left: -70px; align-self: flex-end; filter: drop-shadow(0 4px 0 rgba(0,0,0,.45)); }
 .bar .keep-name { position: absolute; left: 14px; bottom: 8px; z-index: 5; font-size: 13px; padding: 1px 10px; color: var(--gold); border-color: var(--gold); }
 .bar .keep-name .lv { font-size: 11px; }
@@ -531,7 +532,7 @@ function buildDefaultLooks(roles) {
     used.add(pick.id); DEFAULT_LOOK.set(agent, pick.id);
   }
 }
-function lookOf(agent) { return (LOOKS.staff || {})[agent] || DEFAULT_LOOK.get(agent) || 'warrior_0'; }
+function lookOf(agent) { if (BAR && BAR.agent && String(agent).toLowerCase() === BAR.agent.toLowerCase()) return 'barkeep'; return (LOOKS.staff || {})[agent] || DEFAULT_LOOK.get(agent) || 'warrior_0'; }
 function sexOf(id) { const c = allChars().find(x => x.id === id) || (CATALOG ? [...CATALOG.heroes, ...CATALOG.commanders].find(x => x.id === id) : null); return c ? c.sex : 'm'; }
 function commanderLook() { return LOOKS.commander || 'commander_0'; }
 function catLook() { return LOOKS.cat || 'cat_0'; }
@@ -945,7 +946,8 @@ function dungeonsHTML(st) {
 
 // ---------- 酒場 ----------
 function tavernHTML(st) {
-  const tables = st.roles.map(r => {
+  const keepOut = st.roles.some(r => r.seats.some(s => s.barkeep && (s.occupants || []).length));
+  const tables = st.roles.map(r => ({ ...r, seats: r.seats.filter(s => !s.barkeep) })).filter(r => r.seats.length).map(r => {
     const busy = r.seats.filter(s => (s.occupants || []).length).length;
     return `<div class="ttable ${busy ? 'lit' : ''}"><div class="ttable-name win" data-team="${esc(r.id)}" title="${esc(r.name)}の人材を名簿で見る">${esc(r.name)}<span class="cnt">${r.seats.length}人${busy ? '・' + busy + '人出撃中' : ''}</span></div>
       <div class="seats">${r.seats.map(s => seatHTML(r, s)).join('')}</div></div>`;
@@ -954,7 +956,7 @@ function tavernHTML(st) {
   return `<div class="place tavern full">
     <div class="place-head"><span class="nm">🍺 酒場</span><span class="cnt">人材が勇者に呼ばれるのを待っている。クリックすると自己紹介</span>${out ? `<span class="on">● ${out}人出撃中</span>` : ''}
       <span class="sp"><button class="btn" data-zukan>📜 人材名簿</button><button class="btn" data-skills>📘 スキル図鑑</button></span></div>
-    ${barHTML()}
+    ${barHTML(keepOut)}
     <div class="tavern-body">${tables}</div></div>`;
 }
 // ---------- 酒場の店主（週 1 回の見直しの報告） ----------
@@ -970,13 +972,13 @@ function barLine(b) {
     + `<br>${P.open ? `まだ返事をもらってない提案が <b>${P.open}</b> 件あるぜ。` : '今ある提案は片づいたな。'}`
     + `<span class="hint">▶ クリックで店主の提案を聞く・直しを頼む　｜　${P.date} の見直し　｜　次 ${b.next ? mdDay(b.next) : '—'}</span>`;
 }
-function barHTML() {
+function barHTML(out) {
   const b = BAR;
   if (!b || !b.enabled) return '';
   return `<div class="bar" data-barkeep title="店主から、週 1 回の見直しの報告を聞く">
     <div class="shelf"><span class="bottles">🍶🍷🍾🫙🍶🍷</span></div>
     ${b.unread ? '<span class="newmark">NEW 報告</span>' : ''}
-    <div class="keep"><img class="sprite" src="${RPG('barkeep')}" alt=""></div>
+    <div class="keep">${out ? '<div class="keep-out">🚪 見直しに<br>出かけ中</div>' : `<img class="sprite" src="${RPG('barkeep')}" alt="">`}</div>
     <img class="counter" src="${RPG('prop_bar')}" alt="">
     <div class="keep-name win">🍺 酒場の店主 ${esc(b.name)}</div>
     <div class="talk win">${barLine(b)}</div>
