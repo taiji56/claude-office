@@ -155,6 +155,7 @@ button, select, input, textarea { font: inherit; }
 .foe.boss img { height: 128px; max-width: 140px; }
 .foe.boss .lbl { border-color: var(--gold); color: var(--gold); }
 .foe.boss.cur img { height: 140px; }
+.dgn.tight .foe:not(.cur):not(.boss) { display: none; }
 .foe.more { width: auto; align-self: center; font-size: 13px; color: var(--muted); padding: 0 4px 30px; }
 .fx { position: absolute; z-index: 6; pointer-events: none; font-size: 40px; left: 18%; top: 22%; }
 .fx.slash { animation: slash2 1.3s ease-out infinite; color: #fff; text-shadow: 0 0 8px #fff, 0 0 14px var(--gold); }
@@ -163,7 +164,7 @@ button, select, input, textarea { font: inherit; }
 .dmg.m { color: #d9c4ff; }
 @keyframes walk { 0%,49% { transform: translateX(-50%) rotate(-4deg); } 50%,100% { transform: translateX(-50%) translateY(-6px) rotate(4deg); } }
 @keyframes ready { 0%,100% { transform: translateX(-50%); } 50% { transform: translateX(-50%) translateY(-2px) scale(1, .98); } }
-@keyframes lunge { 0%,52%,100% { transform: translateX(-50%); } 64% { transform: translateX(calc(-50% - 10px)) rotate(-7deg); } 75% { transform: translateX(calc(-50% + 34px)) rotate(12deg); filter: brightness(1.35); } 86% { transform: translateX(calc(-50% + 24px)) rotate(4deg); } }
+@keyframes lunge { 0%,52%,100% { transform: translateX(-50%); } 64% { transform: translateX(calc(-50% - 10px)) rotate(-7deg); } 75% { transform: translateX(calc(-50% + 22px)) rotate(12deg); filter: brightness(1.35); } 86% { transform: translateX(calc(-50% + 14px)) rotate(4deg); } }
 @keyframes cast { 0%,48%,100% { transform: translateX(-50%); } 62% { transform: translateX(-50%) translateY(-12px); filter: brightness(1.5) drop-shadow(0 0 10px var(--magic)); } 76% { transform: translateX(calc(-50% + 16px)) translateY(-4px); filter: brightness(1.3) drop-shadow(0 0 16px var(--magic)); } }
 @keyframes hit2 { 0%,73%,100% { transform: none; filter: none; } 77% { transform: translateX(12px) rotate(4deg); filter: brightness(2.6); } 85% { transform: translateX(-4px); filter: brightness(1.4); } 92% { transform: translateX(2px); } }
 @keyframes slash2 { 0%,70% { opacity: 0; transform: translate(-30px, -20px) rotate(-30deg) scale(.6); } 76% { opacity: 1; } 100% { opacity: 0; transform: translate(24px, 14px) rotate(-30deg) scale(1.3); } }
@@ -892,15 +893,19 @@ function placeFighters() {
   const beat = `-${((performance.now() / 1000) % 1.3).toFixed(2)}s`;
   document.querySelectorAll('#map .dgn.fight .member-sp.fighting .sprite, #map .dgn.fight .foe.cur img, #map .dgn.fight .fx, #map .dgn.fight .dmg').forEach(e => { e.style.animationDelay = beat; });
   document.querySelectorAll('#map .dgn:not(.ending):not(.coming)').forEach(d => {
-    const target = d.querySelector('.foe.cur') || d.querySelector('.foe:not(.more)');
     const mem = [...d.querySelectorAll('.party .member-sp')];
+    // 画面がせまくて仲間の列とモンスターの列がぶつかるときは、いま戦っている敵とボス以外のモンスターを隠して間をあける
+    const firstFoe = d.querySelector('.foes > .foe');
+    d.classList.remove('tight');
+    if (firstFoe && mem.length && mem[mem.length - 1].getBoundingClientRect().right + 40 > firstFoe.getBoundingClientRect().left) d.classList.add('tight');
+    const target = d.querySelector('.foe.cur') || d.querySelector('.foe:not(.more)');
     const fighters = mem.filter(m => m.classList.contains('fighting')).reverse();
     const tx = target ? target.getBoundingClientRect().left : null;
     for (const m of mem) {
       const key = m.dataset.emp || 'hero:' + (m.dataset.dir || '');
       const k = fighters.indexOf(m);
       let adv = 0;
-      if (k >= 0 && tx != null) adv = Math.max(0, Math.round(tx - m.getBoundingClientRect().right + 6 - k * 60));
+      if (k >= 0 && tx != null) adv = Math.max(0, Math.round(tx - m.getBoundingClientRect().right - 30 - k * 66));
       const prev = ADV.get(key) || 0;
       if (adv) next.set(key, adv);
       if (Math.abs(prev - adv) < 4) { if (adv) m.style.transform = `translateX(${adv}px)`; continue; }
