@@ -118,8 +118,9 @@ button, select, input, textarea { font: inherit; }
 .dgn-now b { color: var(--gold); font-weight: normal; }
 .lane { --bw: 360px; position: relative; height: 196px; background: var(--bg) 0 78% / auto 150% repeat-x; }
 .lane::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.05) 50%, rgba(0,0,0,.25)); pointer-events: none; }
-.dgn.working .lane, .dgn.bg .lane, .dgn.coming .lane { animation: scroll 14s linear infinite; }
-.dgn.bg .lane { animation-duration: 26s; }
+/* 背景が流れるのは「歩いているとき」だけ（ダンジョンに入った直後と、モンスターを倒して次へ進むとき）。戦っている間は止まる */
+.dgn.walking .lane, .dgn.coming .lane { animation: scroll 5s linear infinite; }
+.dgn.walking .foes { animation: foesin 3.6s ease-out calc(var(--el, 0s)) both; }
 .dgn.idle .lane { filter: brightness(.55) saturate(.8); }
 .dgn.away .lane { filter: grayscale(.7) brightness(.5); }
 .party { position: absolute; left: 12px; bottom: 6px; z-index: 3; display: flex; align-items: flex-end; gap: 0; }
@@ -128,7 +129,15 @@ button, select, input, textarea { font: inherit; }
 .member-sp.hero .sprite { height: calc(var(--chh) * 1.1); }
 .member-sp .name-plate { font-size: 12px; padding: 0 6px 1px; }
 .member-sp.clone .sprite { opacity: .75; filter: drop-shadow(0 0 6px rgba(160,200,255,.95)); }
-.dgn.working .member-sp .sprite, .dgn.bg .member-sp.fighting .sprite, .dgn.coming .member-sp .sprite, .sprite.walker { animation: bob .45s steps(2) infinite; }
+/* 歩く: 左右に体をゆらして足ぶみ。戦う: 前に出た人だけが切りかかる（仲間は魔法）。ほかの仲間は後ろで身構える */
+.member-sp .sprite { transform-origin: 50% 100%; }
+.dgn.walking .member-sp .sprite, .dgn.coming .member-sp .sprite, .sprite.walker, .member-sp.advancing .sprite, .member-sp.backing .sprite { animation: walk .5s linear infinite; }
+.dgn.walking .member-sp:nth-child(2n) .sprite { animation-delay: -.25s; }
+.member-sp.backing .sprite { scale: -1 1; }
+.dgn.fight .member-sp:not(.fighting) .sprite { animation: ready 1.6s ease-in-out infinite; }
+.member-sp.fighting { z-index: 4; }
+.member-sp.fighting:not(.advancing) .sprite { animation: lunge 1.3s ease-in-out infinite; }
+.member-sp.casting:not(.advancing) .sprite { animation-name: cast; }
 .member-sp.fighting::before { content: "⚔"; position: absolute; left: 50%; top: 2px; transform: translateX(-50%); font-size: 18px; color: var(--gold); text-shadow: 0 0 6px #000; animation: blink 1s steps(2) infinite; z-index: 5; }
 .member-sp.casting::before { content: "✦"; color: var(--magic); }
 .dgn.idle .member-sp .sprite { filter: brightness(.85) drop-shadow(0 4px 0 rgba(0,0,0,.35)); }
@@ -141,15 +150,40 @@ button, select, input, textarea { font: inherit; }
 .foe.cur { width: 118px; }
 .foe.cur img { height: 96px; max-width: 120px; }
 .foe.cur .lbl { border-color: var(--warn); font-size: 12.5px; }
-.dgn.working .foe.cur img { animation: hit .9s ease-in-out infinite; }
+.dgn.fight .foe.cur img { animation: hit2 1.3s ease-in-out infinite; }
 .foe.boss { width: 128px; }
 .foe.boss img { height: 128px; max-width: 140px; }
 .foe.boss .lbl { border-color: var(--gold); color: var(--gold); }
 .foe.boss.cur img { height: 140px; }
 .foe.more { width: auto; align-self: center; font-size: 13px; color: var(--muted); padding: 0 4px 30px; }
-.fx { position: absolute; z-index: 6; pointer-events: none; font-size: 34px; }
-.fx.slash { animation: slash .9s ease-out infinite; color: #fff; text-shadow: 0 0 8px #fff, 0 0 14px var(--gold); }
-.fx.magic { animation: spark 1.1s ease-out infinite; color: var(--magic); text-shadow: 0 0 10px #fff, 0 0 18px var(--magic); }
+.fx { position: absolute; z-index: 6; pointer-events: none; font-size: 40px; left: 18%; top: 22%; }
+.fx.slash { animation: slash2 1.3s ease-out infinite; color: #fff; text-shadow: 0 0 8px #fff, 0 0 14px var(--gold); }
+.fx.magic { animation: spark2 1.3s ease-out infinite; color: var(--magic); text-shadow: 0 0 10px #fff, 0 0 18px var(--magic); }
+.dmg { position: absolute; z-index: 7; left: 50%; top: 0; margin-left: -20px; pointer-events: none; font-family: var(--pix); font-size: 20px; color: #fff; text-shadow: 0 2px 0 #05061a, 0 0 6px #000; animation: dmg 1.3s ease-out infinite; }
+.dmg.m { color: #d9c4ff; }
+@keyframes walk { 0%,49% { transform: translateX(-50%) rotate(-4deg); } 50%,100% { transform: translateX(-50%) translateY(-6px) rotate(4deg); } }
+@keyframes ready { 0%,100% { transform: translateX(-50%); } 50% { transform: translateX(-50%) translateY(-2px) scale(1, .98); } }
+@keyframes lunge { 0%,52%,100% { transform: translateX(-50%); } 64% { transform: translateX(calc(-50% - 10px)) rotate(-7deg); } 75% { transform: translateX(calc(-50% + 34px)) rotate(12deg); filter: brightness(1.35); } 86% { transform: translateX(calc(-50% + 24px)) rotate(4deg); } }
+@keyframes cast { 0%,48%,100% { transform: translateX(-50%); } 62% { transform: translateX(-50%) translateY(-12px); filter: brightness(1.5) drop-shadow(0 0 10px var(--magic)); } 76% { transform: translateX(calc(-50% + 16px)) translateY(-4px); filter: brightness(1.3) drop-shadow(0 0 16px var(--magic)); } }
+@keyframes hit2 { 0%,73%,100% { transform: none; filter: none; } 77% { transform: translateX(12px) rotate(4deg); filter: brightness(2.6); } 85% { transform: translateX(-4px); filter: brightness(1.4); } 92% { transform: translateX(2px); } }
+@keyframes slash2 { 0%,70% { opacity: 0; transform: translate(-30px, -20px) rotate(-30deg) scale(.6); } 76% { opacity: 1; } 100% { opacity: 0; transform: translate(24px, 14px) rotate(-30deg) scale(1.3); } }
+@keyframes spark2 { 0%,70% { opacity: 0; transform: scale(.3) rotate(0); } 78% { opacity: 1; } 100% { opacity: 0; transform: scale(1.6) rotate(90deg); } }
+@keyframes dmg { 0%,74% { opacity: 0; transform: translateY(6px) scale(.7); } 79% { opacity: 1; transform: translateY(-6px) scale(1.2); } 88% { opacity: 1; transform: translateY(-12px) scale(1); } 100% { opacity: 0; transform: translateY(-26px); } }
+@keyframes foesin { from { transform: translateX(110%); opacity: .2; } to { transform: none; opacity: 1; } }
+/* 冒険の書が総司令部へ飛んでいく */
+.flybook { position: fixed; left: 0; top: 0; width: 76px; height: 76px; z-index: 200; pointer-events: none; }
+.flybook::before { content: ""; position: absolute; inset: -22px; border-radius: 50%; background: radial-gradient(circle, rgba(255,244,190,.95), rgba(255,209,102,.4) 40%, transparent 70%); }
+.flybook img { position: relative; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 8px #fff) drop-shadow(0 0 18px var(--gold)); }
+.fly-spark { position: fixed; z-index: 199; pointer-events: none; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px #fff, 0 0 16px var(--gold); animation: sparkfade .8s ease-out forwards; }
+.fly-spark.s { width: 6px; height: 6px; margin: -3px 0 0 -3px; background: var(--gold); }
+.book-ring { position: fixed; z-index: 199; pointer-events: none; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 4px solid var(--gold); box-shadow: 0 0 18px var(--gold), inset 0 0 12px #fff; animation: ringout .9s ease-out forwards; }
+.book-ring.r2 { animation-delay: .18s; opacity: 0; border-color: #fff; }
+.book-got { position: fixed; z-index: 201; pointer-events: none; font-family: var(--pix); font-size: 21px; color: var(--gold); text-shadow: 0 2px 0 #05061a, 0 0 10px #000; white-space: nowrap; animation: gotrise 2.6s ease-out forwards; }
+.prop.receiving img { animation: receive 1s cubic-bezier(.3,1.6,.5,1); }
+@keyframes sparkfade { to { opacity: 0; transform: scale(.2) translateY(16px); } }
+@keyframes ringout { 0% { transform: scale(.3); opacity: 1; } 100% { transform: scale(4.2); opacity: 0; } }
+@keyframes gotrise { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.6); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.2); } 25% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; transform: translate(-50%, -8px); } 100% { opacity: 0; transform: translate(-50%, -30px); } }
+@keyframes receive { 0% { transform: scale(1); } 30% { transform: scale(1.4) rotate(-8deg); filter: brightness(2) drop-shadow(0 0 16px var(--gold)); } 60% { transform: scale(.95) rotate(4deg); } 100% { transform: none; } }
 .pop { position: absolute; z-index: 8; left: 50%; top: 40%; font-family: var(--pix); font-size: 26px; color: var(--gold); text-shadow: 0 0 6px #000, 0 2px 0 #000; animation: rise 2.4s ease-out forwards; white-space: nowrap; }
 .clear { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; gap: 14px; background: rgba(5,6,26,.45); font-family: var(--pix); font-size: 28px; color: var(--gold); text-shadow: 0 0 8px #000; }
 .clear img { height: 90px; }
@@ -168,7 +202,8 @@ button, select, input, textarea { font: inherit; }
 .confetti i { position: absolute; top: -14px; width: 8px; height: 12px; background: var(--c); opacity: 0; animation: confetti 2.6s linear calc(var(--el) + 1.8s + var(--d)) 2; }
 .victory { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
 .victory .rays { position: absolute; left: 50%; top: 50%; width: 360px; height: 360px; margin: -180px 0 0 -180px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,209,102,.35) 0 10deg, transparent 10deg 20deg); opacity: 0; animation: raysin .6s ease-out calc(var(--el) + 1.6s) both, spin 6s linear calc(var(--el) + 1.6s) infinite; mask: radial-gradient(circle, #000 30%, transparent 70%); -webkit-mask: radial-gradient(circle, #000 30%, transparent 70%); }
-.victory .chest { position: relative; height: 84px; opacity: 0; filter: drop-shadow(0 0 14px var(--gold)); animation: chestin .7s cubic-bezier(.3,1.6,.5,1) calc(var(--el) + 1.9s) both; }
+.victory .chest { position: relative; height: 84px; opacity: 0; filter: drop-shadow(0 0 14px var(--gold)); animation: chestin .7s cubic-bezier(.3,1.6,.5,1) calc(var(--el) + 1.9s) both, chestpop .6s ease-out calc(var(--el) + 5s) both; }
+@keyframes chestpop { 0% { filter: drop-shadow(0 0 14px var(--gold)); } 40% { transform: scale(1.25) rotate(-6deg); filter: brightness(2.2) drop-shadow(0 0 30px #fff); } 100% { transform: none; filter: drop-shadow(0 0 14px var(--gold)); } }
 .victory .vt { position: relative; font-family: var(--pix); font-size: 34px; color: var(--gold); text-shadow: 0 3px 0 #05061a, 0 0 12px #000, 0 0 22px rgba(255,209,102,.8); opacity: 0; animation: titledrop .6s cubic-bezier(.3,1.5,.5,1) calc(var(--el) + 1.6s) both; }
 .victory .vmsg { position: relative; padding: 4px 14px; font-size: 14.5px; text-align: center; opacity: 0; animation: fadein .5s ease-out calc(var(--el) + 2.7s) both; }
 .victory .vmsg b { color: var(--gold); font-weight: normal; }
@@ -580,6 +615,7 @@ function lampHTML() {
 
 // ---------- ダンジョン ----------
 let PREV_DONE = new Map(), OPEN_Q = new Set();
+const WALK = new Map(), WALK_MS = 3800; // ダンジョンごとの「歩き始めた時刻」
 function questFor(t) {
   const q = t.quest && t.quest.length ? t.quest : null;
   if (q) return { items: q, real: true };
@@ -604,20 +640,29 @@ function dungeonHTML(t, party, letter) {
     if (hidden > 0) foes.push({ more: hidden });
     if (items[bossIdx] && items[bossIdx].status !== 'done') foes.push({ x: items[bossIdx], i: bossIdx, cur: ci === bossIdx, boss: true });
   }
-  const foeHTML = foes.map(f => f.more ? `<div class="foe more">…あと ${f.more} 体</div>`
-    : `<div class="foe ${f.cur ? 'cur' : ''} ${f.boss ? 'boss' : ''}" title="${esc(f.x.title)}"><img src="${RPG(f.boss ? 'boss_' + (hash(t.sid) % 4) : 'monster_' + (hash(f.x.title) % 12))}" alt=""><div class="lbl">${f.boss ? '👑 ' : ''}${esc(f.x.title)}</div></div>`).join('');
-  // だれが戦っているか
-  const fighters = party.filter(p => isActive(p.o.state));
-  const caster = fighters[0];
-  const members = party.map(p => `<div class="member-sp ${p.i ? 'clone' : ''} ${isActive(p.o.state) ? 'fighting casting' : ''}" data-emp="${esc(empKey(p.seat, p.o, p.i))}" title="${esc(p.r.name + 'の' + p.seat.name + '：' + (p.o.description || ''))}">
-      <img class="sprite" src="${RPG(lookOf(p.seat.agent))}" alt=""><div class="name-plate win">${esc(p.seat.name)}${p.i ? '（分身）' : ''}</div></div>`).join('');
-  const heroFight = t.state === 'working' && !caster;
-  const hero = `<div class="member-sp hero ${heroFight ? 'fighting' : ''}" data-dir="${esc(t.sid)}"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
-  const fx = mode === 'working' && !allDone ? `<div class="fx ${caster ? 'magic' : 'slash'}" style="right:${foes.length ? 60 + (foes.length - 1) * 84 : 60}px;bottom:70px">${caster ? '✦' : '／'}</div>` : '';
-  const camp = mode === 'idle' ? `<img class="campfire" src="${RPG('prop_campfire')}" style="left:${party.length * 74 + 100}px" alt=""><span class="zzz" style="left:${party.length * 74 + 110}px;bottom:96px">Zz…</span>` : '';
+  // 歩く時間: ダンジョンに入った直後と、モンスターを 1 体倒すたびに約 4 秒、次のモンスターまで歩く（背景が流れ、敵が右から近づく）
   const prev = PREV_DONE.get(t.sid);
   const pop = prev !== undefined && done > prev ? `<div class="pop">${done === total ? '🏆 ボス撃破！' : '⚔ ' + esc(items[done - 1]?.title || '') + ' を倒した！'}</div>` : '';
   PREV_DONE.set(t.sid, done);
+  const moving = (mode === 'working' || mode === 'bg') && !allDone;
+  if (moving && (prev === undefined || done > prev) && !(WALK.get(t.sid) > Date.now() - WALK_MS)) {
+    const at = Date.now(); WALK.set(t.sid, at);
+    setTimeout(() => { if (WALK.get(t.sid) === at) render(); }, WALK_MS + 60);
+  }
+  const walkAt = WALK.get(t.sid) || 0;
+  const walking = moving && Date.now() - walkAt < WALK_MS;
+  // だれが戦っているか（戦っている人だけが前に出る。勇者の仲間が戦っていなければ勇者が戦う）
+  const fighters = walking ? [] : party.filter(p => isActive(p.o.state));
+  const caster = fighters[0];
+  const heroFight = !walking && t.state === 'working' && !caster;
+  const fight = !allDone && (caster || heroFight);
+  const strike = fight ? (caster ? `<div class="fx magic">✦</div><div class="dmg m">${7 + hash(t.sid + done) % 40}</div>` : `<div class="fx slash">／</div><div class="dmg">${12 + hash(t.sid + done) % 60}</div>`) : '';
+  const foeHTML = foes.map(f => f.more ? `<div class="foe more">…あと ${f.more} 体</div>`
+    : `<div class="foe ${f.cur ? 'cur' : ''} ${f.boss ? 'boss' : ''}" title="${esc(f.x.title)}"><img src="${RPG(f.boss ? 'boss_' + (hash(t.sid) % 4) : 'monster_' + (hash(f.x.title) % 12))}" alt="">${f.cur ? strike : ''}<div class="lbl">${f.boss ? '👑 ' : ''}${esc(f.x.title)}</div></div>`).join('');
+  const members = party.map(p => `<div class="member-sp ${p.i ? 'clone' : ''} ${fighters.includes(p) ? 'fighting casting' : ''}" data-emp="${esc(empKey(p.seat, p.o, p.i))}" title="${esc(p.r.name + 'の' + p.seat.name + '：' + (p.o.description || ''))}">
+      <img class="sprite" src="${RPG(lookOf(p.seat.agent))}" alt=""><div class="name-plate win">${esc(p.seat.name)}${p.i ? '（分身）' : ''}</div></div>`).join('');
+  const hero = `<div class="member-sp hero ${heroFight ? 'fighting' : ''}" data-dir="${esc(t.sid)}"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
+  const camp = mode === 'idle' ? `<img class="campfire" src="${RPG('prop_campfire')}" style="left:${party.length * 74 + 100}px" alt=""><span class="zzz" style="left:${party.length * 74 + 110}px;bottom:96px">Zz…</span>` : '';
   const clear = allDone ? `<div class="clear"><img src="${RPG('prop_chest')}" alt="">ダンジョン クリア！</div>` : '';
   const stChip = mode === 'working' ? '<span class="chip st-working">⚔ 戦闘中</span>' : mode === 'bg' ? '<span class="chip st-bg">✦ 仲間が裏で戦闘中</span>' : mode === 'away' ? '<span class="chip st-away">離脱</span>' : '<span class="chip st-idle">⏸ 総司令官の指示待ち</span>';
   const cur = !allDone ? items[ci] : null;
@@ -625,14 +670,15 @@ function dungeonHTML(t, party, letter) {
   const who = caster ? `${caster.r.name}の${caster.seat.name}` : `勇者${letter}`;
   const now = allDone ? '🏆 すべてのモンスターを倒した！ 冒険の書をまとめています'
     : mode === 'idle' ? `⏸ たき火で休憩中。総司令官の指示を待っています（次の相手：<b>${esc(cur.title)}</b>）`
+    : walking ? `🚶 パーティーは先へ進んでいる…　次の相手：<b>${esc(cur.title)}</b>`
     : `▶ <b>${esc(who)}</b> が「<b>${esc(cur.title)}</b>」と戦っている${doing ? `　<span style="color:var(--muted)">― ${esc(caster ? actText(caster.o.activity) || caster.o.description : doing)}</span>` : ''}`;
   const left = allDone ? 'すべて撃破' : ci === bossIdx ? '<b>ボス戦！</b>' : `ボスまであと <b>${bossIdx - Math.max(ci, done)}</b> 体`;
   const qlist = `<ol class="qlist">${items.map((x, i) => `<li class="${x.status}">${i === bossIdx ? '👑 ボス：' : ''}${esc(x.title)}${x.status === 'doing' ? ' ← いまここ' : ''}</li>`).join('')}</ol>`;
-  return `<div class="dgn ${mode} ${OPEN_Q.has(t.sid) ? 'open' : ''}" data-sid="${esc(t.sid)}">
+  return `<div class="dgn ${mode} ${walking ? 'walking' : ''} ${fight ? 'fight' : ''} ${OPEN_Q.has(t.sid) ? 'open' : ''}" data-sid="${esc(t.sid)}"${walking ? ` data-t0="${walkAt}"` : ''}>
     <div class="dgn-head" data-dir="${esc(t.sid)}"><span class="title">🏰 ${t.scheduledTaskId ? '⏰ ' : ''}${esc(t.title)}</span><span class="chip hero">勇者${letter}</span>${stChip}<span class="elapsed">冒険 ${dur(t.startTs || t.lastTs)}</span></div>
     <div class="dgn-now">${now}</div>
     <div class="lane" style="--bg:url(img/rpg/bg_${bg}.jpg)">
-      <div class="party">${members}${hero}</div>${camp}${fx}
+      <div class="party">${members}${hero}</div>${camp}
       <div class="foes">${foeHTML}</div>${pop}${clear}
     </div>
     <div class="dgn-foot"><span class="left">倒した <b>${done}</b> / ${total} 体・${left}</span><div class="hpbar" title="ダンジョンの進み具合"><i style="width:${total ? done / total * 100 : 0}%"></i></div>
@@ -651,6 +697,8 @@ function trackEndings(st, byTable, live) {
     const start = Date.now();
     ENDING.set(sid, { ...e, start, dur: dur(e.t.startTs || e.t.lastTs) });
     fanfare();
+    // 宝箱が光ったあと（約 5.4 秒）、冒険の書が総司令部へ飛んでいく
+    setTimeout(() => { if (ENDING.get(sid)?.start === start) flyBook(sid); }, 5400);
     setTimeout(() => { if (ENDING.get(sid)?.start === start) { ENDING.delete(sid); render(); } }, END_MS);
   }
   LAST_DGN = new Map(st.tables.map(t => [t.sid, { t, party: byTable.get(t.sid) || [], letter: heroLetter(t.sid, live) }]));
@@ -665,7 +713,7 @@ function endingHTML(e) {
   const hero = `<div class="member-sp hero"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
   const colors = ['#ffd166', '#ff9ad5', '#9cc8ff', '#7ef0a0', '#b9a2ff'];
   const conf = Array.from({ length: 22 }, (_, i) => `<i style="left:${(i * 47 + 5) % 100}%;--d:${((i * 7) % 10) * 0.12}s;--c:${colors[i % 5]}"></i>`).join('');
-  return `<div class="dgn ending" data-start="${e.start}">
+  return `<div class="dgn ending" data-sid="${esc(t.sid)}" data-start="${e.start}">
     <div class="dgn-head"><span class="title">🏰 ${t.scheduledTaskId ? '⏰ ' : ''}${esc(t.title)}</span><span class="chip hero">勇者${letter}</span><span class="chip st-clear">🏆 クリア</span><span class="elapsed">冒険 ${e.dur}</span></div>
     <div class="dgn-now">🏆 ボス「<b>${esc(boss)}</b>」を倒した！</div>
     <div class="lane" style="--bg:url(img/rpg/bg_${bg}.jpg)">
@@ -673,10 +721,83 @@ function endingHTML(e) {
       <div class="foes"><div class="foe boss dying"><img src="${RPG('boss_' + (hash(t.sid) % 4))}" alt=""><div class="lbl">👑 ${esc(boss)}</div></div></div>
       <div class="burst">✸</div><div class="flash"></div><div class="confetti">${conf}</div>
       <div class="victory"><div class="rays"></div><img class="chest" src="${RPG('prop_chest')}" alt=""><div class="vt">ダンジョン クリア！</div>
-        <div class="vmsg win">勇者${letter}たちは <b>冒険の書</b> を手に入れた！<br>総司令部へ帰還します…</div></div>
+        <div class="vmsg win">勇者${letter}たちは <b>冒険の書</b> を手に入れた！<br>総司令部へ届けます…</div></div>
     </div>
     <div class="dgn-foot"><span class="left">倒した <b>${total}</b> / ${total} 体・すべて撃破</span><div class="hpbar"><i style="width:100%"></i></div></div>
   </div>`;
+}
+// 冒険の書が、クリアしたダンジョンの宝箱から総司令部の「冒険の書」へ弧を描いて飛んでいく
+function flyBook(sid) {
+  const dg = document.querySelector(`#map .dgn.ending[data-sid="${CSS.escape(sid)}"]`);
+  const src = dg && (dg.querySelector('.victory .chest') || dg);
+  const tgt = bookTarget();
+  if (!src || !tgt) return;
+  const vw = innerWidth, vh = innerHeight, clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const a = src.getBoundingClientRect(), b = tgt.getBoundingClientRect();
+  const x0 = clamp(a.left + a.width / 2, 40, vw - 40), y0 = clamp(a.top + a.height / 2, 40, vh - 40);
+  const x1 = b.left + b.width / 2, y1 = b.top + b.height / 2;
+  const cx = (x0 + x1) / 2 + (x1 > x0 ? -120 : 120), cy = Math.max(30, Math.min(y0, y1) - 170);
+  const el = document.createElement('div'); el.className = 'flybook';
+  el.innerHTML = `<img src="${RPG('prop_book')}" alt="">`;
+  document.body.appendChild(el);
+  const N = 30, kf = [];
+  for (let i = 0; i <= N; i++) {
+    const k = i / N, u = 1 - k;
+    const x = u * u * x0 + 2 * u * k * cx + k * k * x1, y = u * u * y0 + 2 * u * k * cy + k * k * y1;
+    const sc = k < .15 ? .3 + k / .15 * .9 : 1.2 - (k - .15) / .85 * .6; // 宝箱から飛び出して大きくなり、届くころに小さくなる
+    kf.push({ transform: `translate(${x - 38}px, ${y - 38}px) rotate(${Math.sin(k * Math.PI * 3) * 14}deg) scale(${sc.toFixed(3)})`, offset: k });
+  }
+  const anim = el.animate(kf, { duration: 1700, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'forwards' });
+  const trail = setInterval(() => {
+    const r = el.getBoundingClientRect();
+    for (let j = 0; j < 2; j++) {
+      const s = document.createElement('i'); s.className = 'fly-spark' + (j ? ' s' : '');
+      s.style.left = `${r.left + r.width / 2 + (Math.random() - .5) * 26}px`; s.style.top = `${r.top + r.height / 2 + (Math.random() - .5) * 26}px`;
+      document.body.appendChild(s); setTimeout(() => s.remove(), 850);
+    }
+  }, 45);
+  anim.onfinish = () => { clearInterval(trail); el.remove(); bookArrived(); };
+}
+// 届け先: 総司令部の冒険の書が見えていればそこ、スクロールで見えなければ「未読の冒険の書」の数、それも見えなければ画面の上の端
+function bookTarget() {
+  const seen = (el, box) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > Math.max(0, box.top) + 10 && r.top < Math.min(innerHeight, box.bottom) - 10; };
+  const book = document.querySelector('#map .prop[data-open="reports"] img');
+  const wrap = $('.mapwrap')?.getBoundingClientRect();
+  if (wrap && seen(book, wrap)) return book;
+  const n = document.getElementById('nRep');
+  if (seen(n, { top: 0, bottom: innerHeight })) return n;
+  return { getBoundingClientRect: () => ({ left: innerWidth / 2 - 20, top: 6, width: 40, height: 40, bottom: 46 }), closest: () => null };
+}
+function bookArrived() {
+  const tgt = bookTarget(); if (!tgt) return;
+  const r = tgt.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  for (const c of ['book-ring', 'book-ring r2']) { const g = document.createElement('i'); g.className = c; g.style.left = `${x}px`; g.style.top = `${y}px`; document.body.appendChild(g); setTimeout(() => g.remove(), 1300); }
+  for (let i = 0; i < 14; i++) {
+    const s = document.createElement('i'); s.className = 'fly-spark' + (i % 2 ? ' s' : '');
+    const ang = i / 14 * Math.PI * 2, d = 30 + (i % 3) * 14;
+    s.style.left = `${x + Math.cos(ang) * d}px`; s.style.top = `${y + Math.sin(ang) * d}px`;
+    document.body.appendChild(s); setTimeout(() => s.remove(), 850);
+  }
+  const t = document.createElement('div'); t.className = 'book-got'; t.textContent = '📖 冒険の書が届いた！';
+  t.style.left = `${clampX(x)}px`; t.style.top = `${r.top > 50 ? r.top - 36 : r.bottom + 8}px`;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2700);
+  const prop = tgt.closest('.prop');
+  if (prop) { prop.classList.remove('receiving'); void prop.offsetWidth; prop.classList.add('receiving'); setTimeout(() => prop.classList.remove('receiving'), 1100); }
+  chime();
+}
+const clampX = x => Math.min(innerWidth - 130, Math.max(130, x));
+function chime() {
+  if (typeof TTS_ON === 'undefined' || !TTS_ON) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = AC.currentTime + .03;
+    for (const [f, at] of [[1568, 0], [2093, .09]]) {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(0.08, t0 + at + .01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + .35);
+      o.connect(g).connect(AC.destination); o.start(t0 + at); o.stop(t0 + at + .4);
+    }
+  } catch { /* 音が出せない環境では鳴らさない */ }
 }
 // クリアのファンファーレ（短いピコピコ音。読み上げがオンのときだけ鳴らす）
 let AC = null;
@@ -745,6 +866,8 @@ function renderMap(st) {
   document.querySelectorAll('#map .lane').forEach(l => { const d = parseFloat(getComputedStyle(l).animationDuration) || 0; if (d) l.style.animationDelay = `-${(now % d).toFixed(2)}s`; });
   // クリアの演出も、描きかえで最初からやり直さないように、始まった時刻からの続きにする
   document.querySelectorAll('#map .dgn.ending').forEach(d => d.style.setProperty('--el', `-${((Date.now() - Number(d.dataset.start)) / 1000).toFixed(2)}s`));
+  document.querySelectorAll('#map .dgn[data-t0]').forEach(d => d.style.setProperty('--el', `-${((Date.now() - Number(d.dataset.t0)) / 1000).toFixed(2)}s`));
+  placeFighters();
   document.querySelectorAll('#map [data-emp]').forEach(el => {
     const prev = before.get(el.dataset.emp);
     if (!prev || prev.w === where(el)) return;
@@ -759,6 +882,37 @@ function renderMap(st) {
       setTimeout(() => { el.style.zIndex = ''; ch.style.zIndex = ''; ch.style.translate = ''; ch.style.transition = ''; ch.classList.remove('walker'); }, 1500);
     }));
   });
+}
+
+// 戦っている人だけを、いま戦っているモンスターの前まで歩かせる。戦いが終わったら振り返って列に戻る
+let ADV = new Map();
+function placeFighters() {
+  const next = new Map();
+  // 切りかかる動き・敵がのけぞる動き・ダメージの数字は、時計に合わせて同じ拍で動かす（描きかえても拍がずれない）
+  const beat = `-${((performance.now() / 1000) % 1.3).toFixed(2)}s`;
+  document.querySelectorAll('#map .dgn.fight .member-sp.fighting .sprite, #map .dgn.fight .foe.cur img, #map .dgn.fight .fx, #map .dgn.fight .dmg').forEach(e => { e.style.animationDelay = beat; });
+  document.querySelectorAll('#map .dgn:not(.ending):not(.coming)').forEach(d => {
+    const target = d.querySelector('.foe.cur') || d.querySelector('.foe:not(.more)');
+    const mem = [...d.querySelectorAll('.party .member-sp')];
+    const fighters = mem.filter(m => m.classList.contains('fighting')).reverse();
+    const tx = target ? target.getBoundingClientRect().left : null;
+    for (const m of mem) {
+      const key = m.dataset.emp || 'hero:' + (m.dataset.dir || '');
+      const k = fighters.indexOf(m);
+      let adv = 0;
+      if (k >= 0 && tx != null) adv = Math.max(0, Math.round(tx - m.getBoundingClientRect().right + 6 - k * 60));
+      const prev = ADV.get(key) || 0;
+      if (adv) next.set(key, adv);
+      if (Math.abs(prev - adv) < 4) { if (adv) m.style.transform = `translateX(${adv}px)`; continue; }
+      m.style.transition = 'none'; m.style.transform = prev ? `translateX(${prev}px)` : '';
+      const cls = adv < prev ? 'backing' : 'advancing';
+      m.classList.add(cls); void m.offsetWidth;
+      const ms = Math.min(1400, 450 + Math.abs(adv - prev) * 2.2);
+      m.style.transition = `transform ${ms}ms linear`; m.style.transform = adv ? `translateX(${adv}px)` : '';
+      setTimeout(() => m.classList.remove(cls), ms);
+    }
+  });
+  ADV = next;
 }
 
 // ---------- 集計 ----------
@@ -1008,6 +1162,9 @@ function demo(j) {
   put('script', sid, '台本を読んで直すところを挙げる', '台本を読んでいる', phase !== 3);
   put('fact', sid, '年号と出来事を確かめる', 'ネットで調べもの', phase >= 1, 'thinking');
   put('trend', sid2, '今週のニュースを集める', 'ネットで調べもの', true, 'thinking');
+  // ボス戦のダンジョン。約 1 分ごとに終わって、クリアの演出と冒険の書が飛ぶ様子を見せる
+  if (DEMO_TICK % 20 < 12) j.tables.push({ sid: 'demo-3', title: '週 1 の改善（見本・まもなくクリア）', dept: 'video', state: 'working', activity: { verb: 'ファイルを編集', detail: '' }, lastTs: j.now, startTs: j.now - 18 * 60e3, background: false,
+    quest: [{ title: '数字を集める', status: 'done' }, { title: '変えることを決める', status: 'done' }, { title: '改善ログを書く', status: 'doing' }] });
 }
 
 // ---------- 人材名簿・スキル図鑑・自己紹介・見た目 ----------
