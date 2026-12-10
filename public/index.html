@@ -936,6 +936,8 @@ function reportHTML() {
       <button class="btn" data-save>🗼 知恵の塔にしまう</button>
       <button class="btn" data-unread>未読に戻す</button>
       <button class="btn" data-chat="dir:${esc(r.sid)}">💬 勇者と話す</button>
+      ${r.desktopId ? '<button class="btn" data-open-app title="Claude デスクトップアプリで、このセッションを開きます。アプリで開くと、アプリの青い丸（未読）も消えます">🖥 Claude アプリで開く</button>'
+        : `<button class="btn" data-copy-resume="${esc(r.sid)}" title="アプリ以外（ターミナルなど）で動いたセッションです。ターミナルで続きから開くコマンドをコピーします">📋 ターミナルで開くコマンドをコピー</button>`}
     </div>`;
 }
 function punkHTML() {
@@ -1328,6 +1330,12 @@ document.addEventListener('click', async e => {
   const rep = t.closest('[data-rep]'); if (rep) return openReport(rep.dataset.rep);
   if (t.closest('[data-speak]')) { if (TTS.audio || t.closest('[data-speak]').textContent.includes('止める')) return ttsStop(); return speak(`${REPORT.title}の冒険の書です。` + REPORT.text); }
   if (t.closest('[data-back]')) { ttsStop(); return openModal('reports'); }
+  if (t.closest('[data-open-app]')) {
+    const r = await (await fetch('/api/open-session', { method: 'POST', body: JSON.stringify({ sid: REPORT.sid }) })).json();
+    return toast(r.ok ? 'Claude アプリで開きました' : `開けませんでした：${r.error}`);
+  }
+  const cr = t.closest('[data-copy-resume]');
+  if (cr) { try { await navigator.clipboard.writeText(`claude --resume ${cr.dataset.copyResume}`); toast('コマンドをコピーしました。ターミナルに貼り付けて実行してください'); } catch { toast(`claude --resume ${cr.dataset.copyResume}`); } return; }
   if (t.closest('[data-unread]')) { await fetch('/api/report/read', { method: 'POST', body: JSON.stringify({ sid: REPORT.sid, unread: true }) }); toast('未読に戻しました'); poll(); return; }
   if (t.closest('[data-save]')) {
     const r = await (await fetch('/api/report/save', { method: 'POST', body: JSON.stringify({ sid: REPORT.sid }) })).json();

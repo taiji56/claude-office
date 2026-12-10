@@ -724,7 +724,7 @@ function reportDetail(sid) {
   if (!rep) return null;
   const desktop = loadDesktopSessions();
   const la = lastActivity(lines);
-  return { sid, title: sessionTitle(sid, lines, desktop, new Map()), text: rep.text, ts: rep.ts, cwd: la.cwd || '', director: DIRECTOR_NAME.get(sid) || null };
+  return { sid, title: sessionTitle(sid, lines, desktop, new Map()), text: rep.text, ts: rep.ts, cwd: la.cwd || '', director: DIRECTOR_NAME.get(sid) || null, desktopId: desktop.byCli.get(sid)?.desktopId || null };
 }
 function safeName(s) { return String(s).replace(/[\\/:*?"<>|#^[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || '報告'; }
 function ymd(t) { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
@@ -825,6 +825,16 @@ const server = http.createServer(async (req, res) => {
         fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(LOOKS_FILE, JSON.stringify(next, null, 1));
         return sendJson(res, 200, next);
       }
+    }
+    // Claude デスクトップアプリで、そのセッションを開く（アプリで開くと、アプリ側の青い丸＝未読も消える）
+    if (url.pathname === '/api/open-session' && req.method === 'POST') {
+      const { sid } = await readBody(req);
+      const id = loadDesktopSessions().byCli.get(String(sid || ''))?.desktopId;
+      if (!id || !/^local_[0-9a-f-]+$/i.test(id)) return sendJson(res, 404, { error: 'Claude アプリのセッションではありません（ターミナルで動かしたセッションなど）', resume: `claude --resume ${sid}` });
+      const link = `claude://claude.ai/epitaxy/${id}`;
+      const [cmd, args] = process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', link]] : process.platform === 'darwin' ? ['open', [link]] : ['xdg-open', [link]];
+      execFile(cmd, args, { windowsHide: true }, () => {});
+      return sendJson(res, 200, { ok: true, link });
     }
     if (url.pathname === '/api/report/read' && req.method === 'POST') {
       const { sid, unread } = await readBody(req);
