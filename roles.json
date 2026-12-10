@@ -3,21 +3,244 @@
   "maxTables": 5,
   "tableIdleMin": 10,
   "reportDays": 3,
-  "directorNames": ["ジン", "ケイ", "マオ", "レン", "ナギ", "サラ", "イオ", "ミナト", "アサヒ", "スズ"],
+  "directorNames": [
+    "ジン",
+    "ケイ",
+    "マオ",
+    "レン",
+    "ナギ",
+    "サラ",
+    "イオ",
+    "ミナト",
+    "アサヒ",
+    "スズ"
+  ],
   "secretaryName": "ポワン",
   "ceoName": "社長",
   "roles": [
-    { "id": "trend",    "name": "ネタ探し",     "char": "research", "hue": 0,   "staff": [{ "agent": "youtube-trend-scout", "name": "ハル" }] },
-    { "id": "bench",    "name": "伸びる型の研究", "char": "planner", "hue": 0,   "staff": [{ "agent": "youtube-benchmark-analyst", "name": "ミオ" }, { "agent": "youtube-thumbnail-analyst", "name": "カイ" }] },
-    { "id": "planrev",  "name": "構成チェック",  "char": "leader",  "hue": 0, "staff": [{ "agent": "explainer-plan-reviewer", "name": "ナナ" }] },
-    { "id": "fact",     "name": "事実確認",      "char": "research", "hue": 0, "staff": [{ "agent": "explainer-fact-checker", "name": "シオン" }] },
-    { "id": "script",   "name": "台本チェック",  "char": "writer",   "hue": 0,   "staff": [{ "agent": "explainer-script-reviewer", "name": "アオイ" }] },
-    { "id": "yomi",     "name": "読みチェック",  "char": "helper",   "hue": 0, "staff": [{ "agent": "explainer-yomi-checker", "name": "コト" }] },
-    { "id": "frame",    "name": "画面チェック",  "char": "video",    "hue": 0,   "staff": [{ "agent": "explainer-frame-checker", "name": "ルカ" }, { "agent": "explainer-package-checker", "name": "メイ" }] },
-    { "id": "analyst",  "name": "数字の分析",    "char": "account",  "hue": 0,   "staff": [{ "agent": "youtube-analyst", "name": "サク" }] },
-    { "id": "note",     "name": "note 編集",     "char": "writer",   "hue": 0, "staff": [{ "agent": "note-article-reviewer", "name": "モモ" }, { "agent": "note-reader-persona", "name": "リン" }, { "agent": "note-strategist", "name": "ノア" }] },
-    { "id": "explore",  "name": "調べもの",      "char": "dev",      "hue": 0,   "staff": [{ "agent": "Explore", "name": "ジュン" }, { "agent": "Plan", "name": "エマ" }, { "agent": "claude-code-guide", "name": "タク" }, { "agent": "web-fetch", "name": "ソラ" }] },
-    { "id": "editor",   "name": "編集長",        "char": "editor",   "hue": 0,   "match": ["editor"], "staff": [{ "agent": "editor-in-chief", "name": "フミ" }] },
-    { "id": "helper",   "name": "なんでも係",    "char": "dev",   "hue": 0,   "default": true, "staff": [{ "agent": "general-purpose", "name": "ユウ" }, { "agent": "claude", "name": "マコ" }, { "agent": "statusline-setup", "name": "ゲン" }] }
+    {
+      "id": "trend",
+      "name": "ネタ探し",
+      "char": "research",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "youtube-trend-scout",
+          "name": "ハル"
+        }
+      ]
+    },
+    {
+      "id": "bench",
+      "name": "伸びる型の研究",
+      "char": "planner",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "youtube-benchmark-analyst",
+          "name": "ミオ"
+        },
+        {
+          "agent": "youtube-thumbnail-analyst",
+          "name": "カイ"
+        }
+      ]
+    },
+    {
+      "id": "planrev",
+      "name": "構成チェック",
+      "char": "leader",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "explainer-plan-reviewer",
+          "name": "ナナ"
+        }
+      ]
+    },
+    {
+      "id": "fact",
+      "name": "事実確認",
+      "char": "research",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "explainer-fact-checker",
+          "name": "シオン"
+        }
+      ]
+    },
+    {
+      "id": "script",
+      "name": "台本チェック",
+      "char": "writer",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "explainer-script-reviewer",
+          "name": "アオイ"
+        }
+      ]
+    },
+    {
+      "id": "yomi",
+      "name": "読みチェック",
+      "char": "helper",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "explainer-yomi-checker",
+          "name": "コト"
+        }
+      ]
+    },
+    {
+      "id": "frame",
+      "name": "画面チェック",
+      "char": "video",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "explainer-frame-checker",
+          "name": "ルカ"
+        },
+        {
+          "agent": "explainer-package-checker",
+          "name": "メイ"
+        }
+      ]
+    },
+    {
+      "id": "analyst",
+      "name": "マーケティング",
+      "char": "account",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "youtube-marketer",
+          "name": "サク"
+        }
+      ]
+    },
+    {
+      "id": "note",
+      "name": "note 編集",
+      "char": "writer",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "note-article-reviewer",
+          "name": "モモ"
+        },
+        {
+          "agent": "note-reader-persona",
+          "name": "リン"
+        },
+        {
+          "agent": "note-strategist",
+          "name": "ノア"
+        }
+      ]
+    },
+    {
+      "id": "explore",
+      "name": "調べもの",
+      "char": "dev",
+      "hue": 0,
+      "staff": [
+        {
+          "agent": "Explore",
+          "name": "ジュン"
+        },
+        {
+          "agent": "Plan",
+          "name": "エマ"
+        },
+        {
+          "agent": "claude-code-guide",
+          "name": "タク"
+        },
+        {
+          "agent": "web-fetch",
+          "name": "ソラ"
+        }
+      ]
+    },
+    {
+      "id": "growth",
+      "name": "グロース",
+      "char": "research",
+      "hue": 40,
+      "staff": [
+        {
+          "agent": "youtube-growth-manager",
+          "name": "ヒロ"
+        },
+        {
+          "agent": "channel-concept-validator",
+          "name": "ケン"
+        }
+      ]
+    },
+    {
+      "id": "lab",
+      "name": "演出の実験",
+      "char": "research",
+      "hue": 280,
+      "staff": [
+        {
+          "agent": "explainer-format-lab",
+          "name": "ユイ"
+        }
+      ]
+    },
+    {
+      "id": "tech",
+      "name": "道具の調査",
+      "char": "research",
+      "hue": 180,
+      "staff": [
+        {
+          "agent": "video-tech-scout",
+          "name": "テツ"
+        }
+      ]
+    },
+    {
+      "id": "editor",
+      "name": "編集長",
+      "char": "editor",
+      "hue": 0,
+      "match": [
+        "editor"
+      ],
+      "staff": [
+        {
+          "agent": "editor-in-chief",
+          "name": "フミ"
+        }
+      ]
+    },
+    {
+      "id": "helper",
+      "name": "なんでも係",
+      "char": "dev",
+      "hue": 0,
+      "default": true,
+      "staff": [
+        {
+          "agent": "general-purpose",
+          "name": "ユウ"
+        },
+        {
+          "agent": "claude",
+          "name": "マコ"
+        },
+        {
+          "agent": "statusline-setup",
+          "name": "ゲン"
+        }
+      ]
+    }
   ]
 }

@@ -6,3 +6,8 @@ local.json
 PLAN.md
 node_modules/
 *.log
+public/samples/
+assets/samples/
+# RPG 版の元絵（大きいので上げない。public/img/rpg が切り出したもの）
+assets/rpg/
+*.bak-*

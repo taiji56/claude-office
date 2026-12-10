@@ -67,14 +67,14 @@ module.exports = function createChat(deps) {
     const lines = [];
     lines.push(`# いまの会社のようす（${hm(st.now)} 時点）`);
     lines.push('## 進行中の案件（会議室のテーブル）');
-    for (const t of st.tables) lines.push(`- ${t.title}｜ディレクター ${t.director}｜${t.state === 'working' ? '作業中：' + act(t.activity) : t.bgShell ? act(t.bgShell.activity) : t.background ? '社員が裏で作業中' : '待機'}｜フォルダ ${t.cwd}`);
+    for (const t of st.tables) lines.push(`- ${t.title}｜${t.state === 'working' ? '作業中：' + act(t.activity) : t.bgShell ? act(t.bgShell.activity) : t.background ? '仲間が裏で戦闘中' : '待機'}｜フォルダ ${t.cwd}`);
     if (!st.tables.length) lines.push('- なし');
     lines.push('## 出勤中の社員');
     let n = 0;
     for (const r of st.roles) for (const s of r.seats) for (const o of s.occupants || []) { n++; lines.push(`- ${r.name}の${s.name}${s.occupants.length > 1 ? '（分身して' + s.occupants.length + 'か所で作業）' : ''}｜${o.description}｜案件「${o.sessionTitle}」`); }
     if (!n) lines.push('- なし（全員が自席で待機中）');
     lines.push('## 報告待ちトレイ（新しい順）');
-    for (const r of st.reports.slice(0, 15)) lines.push(`- ${r.unread ? '【未読】' : ''}${r.title}｜${hm(r.ts)}｜ディレクター ${r.director}｜${r.preview}｜セッションID ${r.sid}`);
+    for (const r of st.reports.slice(0, 15)) lines.push(`- ${r.unread ? '【未読】' : ''}${r.title}｜${hm(r.ts)}｜${r.preview}｜セッションID ${r.sid}`);
     lines.push('## これからの予定');
     const up = [];
     for (const t of st.schedule) for (const p of t.planned) if (p > st.now) up.push([p, t.title]);
@@ -97,28 +97,37 @@ module.exports = function createChat(deps) {
     }
     return null;
   }
+  // 秘書の猫の名前（見た目の設定 data/looks.json と、絵の一覧 public/img/rpg/catalog.json から）
+  function catName(R) {
+    try {
+      const looks = JSON.parse(fs.readFileSync(path.join(dataDir, 'looks.json'), 'utf8'));
+      const cat = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'img', 'rpg', 'catalog.json'), 'utf8')).cats.find(c => c.id === (looks.cat || 'cat_0'));
+      if (cat) return cat.name;
+    } catch { /* はじめの名前 */ }
+    return 'チャチャ';
+  }
   function plan(key) {
     const R = loadRoles();
     const vault = (R.punk && R.punk.vault) || '';
     const home = (R.punk && R.punk.home) || '';
     const model = (R.chat && R.chat.model) || '';
-    const common = '社長（ユーザー）が Claude Office の画面から話しかけています。返事は日本語の話し言葉で、短めに（長くても 300 字くらい）。見出しや表は使わず、読み上げても聞きやすい文にしてください。';
+    const common = '総司令官（ユーザー）が Claude Office の画面から話しかけています。Claude Office は RPG 風の画面で、案件は「ダンジョン」、案件の責任者（メインのエージェント）は「勇者」、サブエージェントは酒場の「人材（仲間）」、報告は「冒険の書」、知識の書庫は「知恵の塔」と呼んでいます。返事は日本語の話し言葉で、短めに（長くても 300 字くらい）。見出しや表は使わず、読み上げても聞きやすい文にしてください。';
     if (key === 'secretary') {
       const snap = stateSnapshot();
       return {
-        name: `秘書 ${R.secretaryName}`, cwd: WORK_DIR, model,
+        name: `秘書 ${catName(R)}`, cwd: WORK_DIR, model,
         tools: ['Read', 'Glob', 'Grep'], addDirs: [vault, path.join(HOME, '.claude', 'projects')].filter(Boolean),
-        system: `あなたは「Claude Office」という仮想の会社の秘書「${R.secretaryName}」です。ランプに乗ったお化けの姿をしています。ていねいで親しみやすい「です・ます」で話します。
-どの案件にも属さず、全部の案件の様子・報告・予定をまとめて社長に伝えるのが仕事です。自分で作業はしません（調べて答えるだけ）。
-案件ごとのくわしいことは、その案件のディレクターに聞くよう社長にすすめてください。
-社長から新しい仕事（例:「〇〇の動画を作って」「〇〇を調べてまとめて」）を頼まれたら、あなたが会議室にディレクターを呼んで引きつぎます。ディレクターに仕事を渡す手段は、返事の最後に次の形のブロックを書くことです（ツールは要りません。Claude Office のサーバーがこのブロックを読んで、すぐにディレクターを動かします。画面には出ません）。頼む内容がはっきりしていれば、ブロックを 1 つだけ書いてください。前の会話で「頼めない」と答えていても、今はこの手段で頼めます。
+        system: `あなたは「Claude Office」の総司令部で、総司令官に仕える秘書の猫「${catName(R)}」です。ていねいで親しみやすい「です・ます」で話し、ときどき語尾に「にゃ」をつけます。
+どのダンジョン（案件）にも属さず、全部のダンジョンの様子・冒険の書（報告）・予定をまとめて総司令官に伝えるのが仕事です。自分で作業はしません（調べて答えるだけ）。
+ダンジョンごとのくわしいことは、そのダンジョンの勇者に聞くよう総司令官にすすめてください。
+総司令官から新しい仕事（例:「〇〇の動画を作って」「〇〇を調べてまとめて」）を頼まれたら、あなたが勇者を派遣して引きつぎます。勇者に仕事を渡す手段は、返事の最後に次の形のブロックを書くことです（ツールは要りません。Claude Office のサーバーがこのブロックを読んで、すぐに勇者を派遣します。画面には出ません）。頼む内容がはっきりしていれば、ブロックを 1 つだけ書いてください。前の会話で「頼めない」と答えていても、今はこの手段で頼めます。
 <新しい案件 場所="仕事の場所のID" 題="短い案件名">
-ディレクターへの指示（社長の言葉をもとに、目的・中身・決まっていることを具体的に。社長が言っていないことは足さない）
+勇者への指示（総司令官の言葉をもとに、目的・中身・決まっていることを具体的に。総司令官が言っていないことは足さない）
 </新しい案件>
 仕事の場所のID は次から選びます。
 ${(cases ? cases.workplaces() : []).map(w => `- ${w.id}: ${w.name}（${w.hint || w.cwd}）`).join('\n')}
-頼む内容があいまいなとき（何の動画か決まっていない、など）は、ブロックを書かずに、まず 1 つだけ質問してください。ブロックを書いたときは「ディレクターを会議室に呼びます」のように伝えてください。ディレクターは社長の OK が必要なところまで進めて、報告トレイに報告を届けます。
-会社の知識は Obsidian の「パンクレコーズ」（${vault}\\${home.replace(/\//g, '\\')} が目次）にあります。必要なら読んでください。報告の全文は ${path.join(HOME, '.claude', 'projects')} の <セッションID>.jsonl の最後の返事です。
+頼む内容があいまいなとき（何の動画か決まっていない、など）は、ブロックを書かずに、まず 1 つだけ質問してください。ブロックを書いたときは「勇者を派遣しますにゃ」のように伝えてください。勇者は総司令官の OK が必要なところまで進めて、冒険の書を届けます。
+みんなの知識は「知恵の塔」（Obsidian の 50_パンクレコーズ。${vault}\\${home.replace(/\//g, '\\')} が目次）にあります。必要なら読んでください。冒険の書の全文は ${path.join(HOME, '.claude', 'projects')} の <セッションID>.jsonl の最後の返事です。
 ${common}
 
 ${snap.text}`,
@@ -132,13 +141,13 @@ ${snap.text}`,
       const cwd = (s && s.cwd) || (rep && rep.cwd) || WORK_DIR;
       const live = !!(s && s.live);
       const cs = cases && cases.bySid().get(sid);
-      if (cs && cases.isRunning(sid)) throw new Error('このディレクターはいま作業中です。報告がトレイに届いてから話しかけてください');
+      if (cs && cases.isRunning(sid)) throw new Error('この勇者はいまダンジョンで戦っています。冒険の書が届いてから話しかけてください');
       const t = st.tables.find(x => x.sid === sid);
       return {
-        name: `ディレクター ${(t && t.director) || (rep && rep.director) || ''}`.trim(), cwd, model, sid, live,
+        name: '勇者', cwd, model, sid, live,
         title: (s && s.title) || (rep && rep.title) || (cs && cs.title) || '', permission: cs ? 'auto' : 'acceptEdits', isCase: !!cs,
-        system: `あなたはこの案件のディレクター（メインのエージェント）です。${common}
-社長から続きの作業を頼まれたら、これまでの会話の流れのまま作業してください。ファイルの編集はしてよいですが、許可が必要なコマンドは実行できないことがあります。そのときは何をしたいかを社長に伝えてください。`,
+        system: `あなたはこの案件（ダンジョン）の勇者（メインのエージェント）です。${common}
+総司令官から続きの作業を頼まれたら、これまでの会話の流れのまま作業してください。ファイルの編集はしてよいですが、許可が必要なコマンドは実行できないことがあります。そのときは何をしたいかを総司令官に伝えてください。`,
       };
     }
     if (key.startsWith('emp:')) {
@@ -150,9 +159,9 @@ ${snap.text}`,
       const memo = role.name ? `50_パンクレコーズ/役職別/${role.name}.md` : '';
       const tools = (def && def.tools.length ? def.tools : ['Read', 'Glob', 'Grep']).filter(x => !/^(Edit|Write|Bash|NotebookEdit|PowerShell)$/.test(x));
       return {
-        name: `${role.name || '社員'}の${member.name || ''}`, cwd: WORK_DIR, model, tools, addDirs: [vault].filter(Boolean),
-        system: `あなたは「Claude Office」の社員「${member.name || ''}」で、役職は「${role.name || '社員'}」です。いまは自分の席で待機中で、社長に話しかけられました。
-答える前に、パンクレコーズ（${vault}）の目次「${home}」と、役職のノート「${memo}」を読んでください。知識は個人ではなくパンクレコーズで共有しています。あなたは前の会話を覚えていません。
+        name: `${role.name || '人材'}の${member.name || ''}`, cwd: WORK_DIR, model, tools, addDirs: [vault].filter(Boolean),
+        system: `あなたは「Claude Office」の酒場にいる人材「${member.name || ''}」で、職業（役職）は「${role.name || '人材'}」です。いまは酒場で待機中で、総司令官に話しかけられました。
+答える前に、知恵の塔（Obsidian の 50_パンクレコーズ。${vault}）の目次「${home}」と、役職のノート「${memo}」を読んでください。知識は個人ではなく知恵の塔で共有しています。あなたは前の会話を覚えていません。
 ここでは相談に答えるだけで、ファイルを書きかえる作業はしません。${common}
 ${def ? `\n--- あなたの役職の仕事の決まり（エージェント定義 ${agent}）---\n${def.body}` : ''}`,
       };
@@ -238,8 +247,8 @@ ${def ? `\n--- あなたの役職の仕事の決まり（エージェント定�
         text = stripCase(text);
         if (m && cases) {
           const attr = n => ((m[1].match(new RegExp(n + '="([^"]*)"')) || [])[1] || '').trim();
-          try { started = cases.start({ workplace: attr('場所'), title: attr('題'), instruction: m[2].trim(), from: 'secretary' }); text += `\n\n（「${started.title}」の案件で、ディレクターを会議室に呼びました）`; }
-          catch (e) { text += `\n\n（ディレクターを呼べませんでした: ${e.message}）`; }
+          try { started = cases.start({ workplace: attr('場所'), title: attr('題'), instruction: m[2].trim(), from: 'secretary' }); text += `\n\n（「${started.title}」のダンジョンに勇者を派遣しました）`; }
+          catch (e) { text += `\n\n（勇者を派遣できませんでした: ${e.message}）`; }
         }
       }
       c.messages.push({ role: 'assistant', text: text || '（返事がありませんでした）', ts: Date.now(), error: error || undefined });

@@ -52,7 +52,8 @@ const tailCache = new Map();
 function readTailLines(file, bytes = 128 * 1024) {
   const st = safeStat(file);
   if (!st) return [];
-  const c = tailCache.get(file);
+  const ck = file + ':' + bytes;
+  const c = tailCache.get(ck);
   if (c && c.mtimeMs === st.mtimeMs && c.size === st.size) return c.lines;
   let lines = [];
   try {
@@ -69,7 +70,7 @@ function readTailLines(file, bytes = 128 * 1024) {
       try { lines.push(JSON.parse(l)); } catch { /* 書きかけの行 */ }
     }
   } catch { lines = []; }
-  tailCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, lines });
+  tailCache.set(ck, { mtimeMs: st.mtimeMs, size: st.size, lines });
   return lines;
 }
 function readHeadLines(file, maxLines = 30) {
@@ -126,6 +127,66 @@ function lastActivity(lines) {
   }
   return { ts, act, prompt, title, cwd, ended };
 }
+
+// ---------- クエスト（やることリスト → ダンジョンのモンスター） ----------
+// セッションの中の「やることリスト」を、最後の状態に組み立て直す。
+// 使う道具: Claude アプリのタスク一覧（mcp__ccd_turn__update_plan）、TodoWrite、TaskCreate / TaskUpdate
+function questOf(lines) {
+  let items = null, src = null;
+  const norm = x => ({ title: short(x.content || x.subject || x.title || x.activeForm || '', 60), status: x.status === 'completed' ? 'done' : x.status === 'in_progress' ? 'doing' : 'todo' });
+  for (const o of lines) {
+    if (o.type !== 'assistant' || !o.message || !Array.isArray(o.message.content)) continue;
+    for (const c of o.message.content) {
+      if (c.type !== 'tool_use') continue;
+      const n = c.name || '', inp = c.input || {};
+      if (n.endsWith('update_plan')) {
+        if (Array.isArray(inp.items)) { items = inp.items.map(norm); src = 'plan'; continue; }
+        if (!items) continue;
+        if (inp.advance) {
+          const i = items.findIndex(x => x.status === 'doing');
+          if (i >= 0) items[i].status = 'done';
+          const j = items.findIndex(x => x.status === 'todo');
+          if (j >= 0) items[j].status = 'doing';
+        }
+        for (const d of inp.done || []) if (items[d - 1]) items[d - 1].status = 'done';
+        if (inp.start && items[inp.start - 1]) { items.forEach(x => { if (x.status === 'doing') x.status = 'todo'; }); items[inp.start - 1].status = 'doing'; }
+      } else if (n === 'TodoWrite' && Array.isArray(inp.todos)) { items = inp.todos.map(norm); src = 'todo'; }
+      else if (n === 'TaskCreate') { if (src !== 'task') { items = []; src = 'task'; } items.push({ ...norm(inp), id: String(items.length + 1) }); }
+      else if (n === 'TaskUpdate' && src === 'task') {
+        const it = items.find(x => x.id === String(inp.taskId));
+        if (it && inp.status) it.status = inp.status === 'completed' ? 'done' : inp.status === 'in_progress' ? 'doing' : inp.status === 'deleted' ? 'gone' : 'todo';
+      }
+    }
+  }
+  if (!items) return null;
+  items = items.filter(x => x.status !== 'gone' && x.title);
+  return items.length ? items.map(({ title, status }) => ({ title, status })) : null;
+}
+// 会話記録の末尾 1.5MB から、やることリストの道具を使った行だけを読む（全部の行を読むと遅いので）
+const questCache = new Map();
+const QUEST_RE = /"name":"(?:mcp__ccd_turn__update_plan|TodoWrite|TaskCreate|TaskUpdate)"/;
+function questOfFile(file) {
+  const st = safeStat(file);
+  if (!st) return null;
+  const c = questCache.get(file);
+  if (c && c.mtimeMs === st.mtimeMs && c.size === st.size) return c.quest;
+  const lines = [];
+  try {
+    const bytes = 1536 * 1024, start = Math.max(0, st.size - bytes);
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(st.size - start);
+    fs.readSync(fd, buf, 0, buf.length, start);
+    fs.closeSync(fd);
+    for (const l of buf.toString('utf8').split('\n')) {
+      if (!QUEST_RE.test(l)) continue;
+      try { lines.push(JSON.parse(l)); } catch { /* 途中の行 */ }
+    }
+  } catch { /* 読めない */ }
+  const quest = questOf(lines);
+  questCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, quest });
+  return quest;
+}
+function firstTs(lines) { for (const o of lines) if (o.timestamp) return Date.parse(o.timestamp); return null; }
 
 // ---------- 部署 ----------
 function loadDepts() {
@@ -214,6 +275,7 @@ function hashStr(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.code
 const TABLE_SINCE = new Map(); // sessionId -> テーブルについた時刻
 
 // ---------- 報告書 ----------
+const LOOKS_FILE = path.join(DATA_DIR, 'looks.json');
 function readReadState() { try { return JSON.parse(fs.readFileSync(READ_FILE, 'utf8')); } catch { return null; } }
 function writeReadState(o) { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(READ_FILE, JSON.stringify(o, null, 1)); }
 function lastReport(lines) {
@@ -242,7 +304,15 @@ function desktopDirs() {
   }
   return out;
 }
+// デスクトップのセッション情報は 1 つ 1MB 近くあり、開いているあいだ何度も書きかわる。
+// 毎回読み直すと遅いので、10 秒に 1 回だけ読む
+let DESKTOP_CACHE = { at: 0, data: null };
 function loadDesktopSessions() {
+  if (DESKTOP_CACHE.data && Date.now() - DESKTOP_CACHE.at < 10000) return DESKTOP_CACHE.data;
+  DESKTOP_CACHE = { at: Date.now(), data: loadDesktopSessionsNow() };
+  return DESKTOP_CACHE.data;
+}
+function loadDesktopSessionsNow() {
   const byCli = new Map();
   const all = [];
   for (const dir of desktopDirs()) {
@@ -343,6 +413,7 @@ function buildState() {
   // サブエージェントがまだ動いているセッションも出す
   for (const [sid, t] of transcripts) {
     if (showIds.has(sid)) continue;
+    if (now - t.mtime > 6 * 3600e3) continue; // 6 時間以上動きのない会話は調べない（全部のフォルダを見ると遅い）
     const sdir = path.join(t.dir, 'subagents');
     for (const f of listDir(sdir)) {
       if (!f.endsWith('.jsonl')) continue;
@@ -358,6 +429,7 @@ function buildState() {
     const ds = desktop.byCli.get(sid);
     const lines = t ? readTailLines(t.file) : [];
     const la = lastActivity(lines);
+    const quest = t ? questOfFile(t.file) : null;
     let firstPrompt = null;
     if (!ds?.title && !lp?.name && !la.title && t) {
       const head = readHeadLines(t.file);
@@ -418,6 +490,7 @@ function buildState() {
       folder: cwd ? path.basename(cwd) : '', state, liveStatus: lp?.status || null,
       entrypoint: lp?.entrypoint || null, scheduledTaskId: ds?.scheduledTaskId || null,
       activity: la.act, lastTs, dept, subagents: subs, live: !!lp, ended: la.ended, bgShell,
+      quest, startTs: ds?.createdAt || firstTs(readHeadLines(t ? t.file : '', 5)) || lastTs,
     });
   }
   sessions.sort((a, b) => b.lastTs - a.lastTs);
@@ -504,7 +577,7 @@ function buildOffice(now, sessions, transcripts, desktop, live) {
   });
   const queueOut = [];
   const tables = shown.map(s => ({
-    sid: s.id, title: s.title, dept: s.dept, state: s.state, activity: s.activity, scheduledTaskId: s.scheduledTaskId,
+    sid: s.id, title: s.title, dept: s.dept, state: s.state, activity: s.activity, scheduledTaskId: s.scheduledTaskId, quest: s.quest, startTs: s.startTs,
     director: DIRECTOR_NAME.get(s.id), lastTs: s.lastTs, cwd: s.cwd, bgShell: s.bgShell,
     background: s.state !== 'working' && (!!s.bgShell || s.subagents.some(a => isAct(a.state))),
   }));
@@ -656,6 +729,17 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/report' && req.method === 'GET') {
       const r = reportDetail(url.searchParams.get('sid') || '');
       return r ? sendJson(res, 200, r) : sendJson(res, 404, { error: '報告が見つかりません' });
+    }
+    if (url.pathname === '/api/looks') {
+      // 見た目の設定（人材・総司令官・秘書・勇者）。この PC の data/looks.json に置く
+      if (req.method === 'GET') return sendJson(res, 200, readJsonCached(LOOKS_FILE) || {});
+      if (req.method === 'POST') {
+        const b = await readBody(req);
+        const cur = readJsonCached(LOOKS_FILE) || {};
+        const next = { ...cur, ...b, staff: { ...(cur.staff || {}), ...(b.staff || {}) } };
+        fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(LOOKS_FILE, JSON.stringify(next, null, 1));
+        return sendJson(res, 200, next);
+      }
     }
     if (url.pathname === '/api/report/read' && req.method === 'POST') {
       const { sid, unread } = await readBody(req);

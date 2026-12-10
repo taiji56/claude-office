@@ -5,7 +5,8 @@ $port = 4519
 $url = "http://localhost:$port"
 
 $running = $false
-try { Invoke-WebRequest "$url/api/state" -UseBasicParsing -TimeoutSec 2 | Out-Null; $running = $true } catch {}
+# 軽いページで確かめる（/api/state は最初の 1 回に時間がかかるので使わない）
+try { Invoke-WebRequest "$url/api/looks" -UseBasicParsing -TimeoutSec 5 | Out-Null; $running = $true } catch {}
 if (-not $running) {
   Start-Process -FilePath "node" -ArgumentList "`"$here\server.js`"" -WorkingDirectory $here -WindowStyle Hidden
   Start-Sleep -Milliseconds 800

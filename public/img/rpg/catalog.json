@@ -1,0 +1,297 @@
+{
+ "jobs": [
+  {
+   "id": "warrior",
+   "label": "戦士風",
+   "chars": [
+    {
+     "id": "warrior_0",
+     "sex": "m"
+    },
+    {
+     "id": "warrior_1",
+     "sex": "f"
+    },
+    {
+     "id": "warrior_2",
+     "sex": "m"
+    },
+    {
+     "id": "warrior_3",
+     "sex": "f"
+    }
+   ]
+  },
+  {
+   "id": "knight",
+   "label": "騎士風",
+   "chars": [
+    {
+     "id": "knight_0",
+     "sex": "m"
+    },
+    {
+     "id": "knight_1",
+     "sex": "m"
+    },
+    {
+     "id": "knight_2",
+     "sex": "f"
+    },
+    {
+     "id": "knight_3",
+     "sex": "f"
+    }
+   ]
+  },
+  {
+   "id": "mage",
+   "label": "魔法使い風",
+   "chars": [
+    {
+     "id": "mage_0",
+     "sex": "m"
+    },
+    {
+     "id": "mage_1",
+     "sex": "f"
+    },
+    {
+     "id": "mage_2",
+     "sex": "m"
+    },
+    {
+     "id": "mage_3",
+     "sex": "f"
+    }
+   ]
+  },
+  {
+   "id": "priest",
+   "label": "僧侶風",
+   "chars": [
+    {
+     "id": "priest_0",
+     "sex": "m"
+    },
+    {
+     "id": "priest_1",
+     "sex": "f"
+    },
+    {
+     "id": "priest_2",
+     "sex": "m"
+    },
+    {
+     "id": "priest_3",
+     "sex": "f"
+    }
+   ]
+  },
+  {
+   "id": "martial",
+   "label": "格闘家風",
+   "chars": [
+    {
+     "id": "martial_0",
+     "sex": "m"
+    },
+    {
+     "id": "martial_1",
+     "sex": "m"
+    },
+    {
+     "id": "martial_2",
+     "sex": "f"
+    },
+    {
+     "id": "martial_3",
+     "sex": "f"
+    }
+   ]
+  },
+  {
+   "id": "sage",
+   "label": "賢者・有識者風",
+   "chars": [
+    {
+     "id": "sage_0",
+     "sex": "m"
+    },
+    {
+     "id": "sage_1",
+     "sex": "m"
+    },
+    {
+     "id": "sage_2",
+     "sex": "f"
+    },
+    {
+     "id": "sage_3",
+     "sex": "f"
+    }
+   ]
+  },
+  {
+   "id": "thief",
+   "label": "盗賊・斥候風",
+   "chars": [
+    {
+     "id": "thief_0",
+     "sex": "m"
+    },
+    {
+     "id": "thief_1",
+     "sex": "m"
+    },
+    {
+     "id": "thief_2",
+     "sex": "f"
+    },
+    {
+     "id": "thief_3",
+     "sex": "f"
+    }
+   ]
+  },
+  {
+   "id": "archer",
+   "label": "狩人風",
+   "chars": [
+    {
+     "id": "archer_0",
+     "sex": "m"
+    },
+    {
+     "id": "archer_1",
+     "sex": "f"
+    },
+    {
+     "id": "archer_2",
+     "sex": "m"
+    },
+    {
+     "id": "archer_3",
+     "sex": "f"
+    }
+   ]
+  },
+  {
+   "id": "bard",
+   "label": "吟遊詩人・商人風",
+   "chars": [
+    {
+     "id": "bard_0",
+     "sex": "m"
+    },
+    {
+     "id": "bard_1",
+     "sex": "f"
+    },
+    {
+     "id": "bard_2",
+     "sex": "f"
+    },
+    {
+     "id": "bard_3",
+     "sex": "m"
+    }
+   ]
+  },
+  {
+   "id": "alchemist",
+   "label": "錬金術師風",
+   "chars": [
+    {
+     "id": "alchemist_0",
+     "sex": "m"
+    },
+    {
+     "id": "alchemist_1",
+     "sex": "m"
+    },
+    {
+     "id": "alchemist_2",
+     "sex": "f"
+    },
+    {
+     "id": "alchemist_3",
+     "sex": "f"
+    }
+   ]
+  }
+ ],
+ "heroes": [
+  {
+   "id": "hero_0",
+   "sex": "m"
+  },
+  {
+   "id": "hero_1",
+   "sex": "f"
+  },
+  {
+   "id": "hero_2",
+   "sex": "m"
+  },
+  {
+   "id": "hero_3",
+   "sex": "f"
+  }
+ ],
+ "commanders": [
+  {
+   "id": "commander_0",
+   "sex": "m"
+  },
+  {
+   "id": "commander_1",
+   "sex": "f"
+  },
+  {
+   "id": "commander_2",
+   "sex": "m"
+  },
+  {
+   "id": "commander_3",
+   "sex": "m"
+  }
+ ],
+ "cats": [
+  {
+   "id": "cat_0",
+   "name": "チャチャ",
+   "desc": "茶トラ・青いベスト"
+  },
+  {
+   "id": "cat_1",
+   "name": "シロ",
+   "desc": "白猫・赤いマフラー"
+  },
+  {
+   "id": "cat_2",
+   "name": "ハチ",
+   "desc": "ハチワレ・緑のマント"
+  }
+ ],
+ "monsters": [
+  "monster_0",
+  "monster_1",
+  "monster_2",
+  "monster_3",
+  "monster_4",
+  "monster_5",
+  "monster_6",
+  "monster_7",
+  "monster_8",
+  "monster_9",
+  "monster_10",
+  "monster_11"
+ ],
+ "bosses": [
+  "boss_0",
+  "boss_1",
+  "boss_2",
+  "boss_3"
+ ]
+}

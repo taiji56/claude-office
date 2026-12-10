@@ -37,11 +37,17 @@ function parseAgent(file) {
 }
 
 let skillCache = { at: 0, list: [] };
-function skillTexts() {
+function skillTexts(extraDirs = []) {
   if (Date.now() - skillCache.at < 60e3) return skillCache.list;
-  const list = [];
-  for (const d of (() => { try { return fs.readdirSync(SKILLS_DIR); } catch { return []; } })()) {
-    try { list.push({ name: d, text: fs.readFileSync(path.join(SKILLS_DIR, d, 'SKILL.md'), 'utf8') }); } catch { /* なし */ }
+  const list = [], seen = new Set();
+  for (const dir of [SKILLS_DIR, ...extraDirs]) for (const d of (() => { try { return fs.readdirSync(dir); } catch { return []; } })()) {
+    if (seen.has(d)) continue;
+    try {
+      const text = fs.readFileSync(path.join(dir, d, 'SKILL.md'), 'utf8');
+      const fm = (text.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---/) || [])[1] || '';
+      const desc = ((fm.match(/^description:\s*(.+)$/m) || [])[1] || '').trim().replace(/^["']|["']$/g, '');
+      list.push({ name: d, text, description: desc }); seen.add(d);
+    } catch { /* なし */ }
   }
   skillCache = { at: Date.now(), list };
   return list;
@@ -51,7 +57,7 @@ module.exports = function staffDirectory({ loadRoles, recentEvents }) {
   const R = loadRoles();
   const ev = recentEvents(5000);
   const weekAgo = Date.now() - 7 * 86400e3;
-  const skills = skillTexts();
+  const skills = skillTexts((R.workplaces || []).map(w => path.join(w.cwd || '', '.claude', 'skills')));
   // 定義ファイルはあるのに名簿にいないエージェントも「新人（名前まだ）」として出す
   const files = (() => { try { return fs.readdirSync(AGENTS_DIR).filter(f => f.endsWith('.md')); } catch { return []; } })();
   const listed = new Set(R.roles.flatMap(r => r.staff.map(m => m.agent.toLowerCase())));
@@ -74,5 +80,8 @@ module.exports = function staffDirectory({ loadRoles, recentEvents }) {
       };
     }),
   }));
-  return { teams };
+  // スキル図鑑: スキルごとに、そのスキルの中で呼ばれる人材
+  const all = teams.flatMap(t => t.staff.map(m => ({ ...m, team: t.name })));
+  const skillList = skills.map(sk => ({ name: sk.name, description: sk.description, users: all.filter(m => m.usedBy.includes(sk.name)).map(m => ({ agent: m.agent, name: m.name, team: m.team })) }));
+  return { teams, skills: skillList };
 };
