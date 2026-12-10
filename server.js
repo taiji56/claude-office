@@ -709,7 +709,7 @@ function buildOffice(now, sessions, transcripts, desktop, live) {
 }
 
 // ---------- 酒場の店主（週 1 回の見直しの報告） ----------
-// roles.json の barkeep: { name, taskId, log, proposals }。log と proposals は Obsidian の保管庫の中の場所
+// roles.json の barkeep: { name, taskId, dir }。dir は店主の提案を置く保管庫の中のフォルダ
 function mdSection(text, re) {
   // re に合う見出しから、同じか上の階層の次の見出しまで
   const lines = text.split(/\r?\n/);
@@ -738,32 +738,27 @@ function barkeepInfo() {
     if (o && o.sessionId && o.status === 'busy' && isAlive(o.pid)) busy.add(o.sessionId);
   }
   const running = runs.slice(0, 2).some(r => busy.has(r.sid)) || cases.list().some(c => c.taskId === B.taskId && c.sid && cases.isRunning(c.sid));
-  // 2. 改善ログのいちばん新しい回（「今週変えたこと」と「決めてほしいこと」）
-  let log = null;
-  const lt = B.log && readVault(B.log);
-  if (lt) {
-    const top = mdSection(lt, /^##\s+\d{4}-\d{2}-\d{2}/);
-    if (top) {
-      const changed = (mdSection(top.body, /^###\s*今週変えたこと/) || {}).body || '';
-      const ask = (mdSection(top.body, /^###\s*.*(決めてほしい|見送った)/) || {}).body || '';
-      const items = md => md.split(/\r?\n/).filter(l => /^(\d+\.|-)\s/.test(l)).map(l => l.replace(/^(\d+\.|-)\s+/, '').trim());
-      log = { head: top.head, changed: items(changed), ask: items(ask), body: top.body };
-    }
-  }
-  // 3. 改善の提案のうち、まだ済んでいないもの（未対応・一部対応）
-  let proposals = null;
-  const pt = B.proposals && readVault(B.proposals);
-  if (pt) {
-    const sec = (mdSection(pt, /^##\s*未対応/) || { body: pt }).body;
-    const open = [];
-    const blocks = sec.split(/\r?\n(?=- \*\*)/);
-    for (const b of blocks) {
-      const m = b.match(/^- \*\*(.+?)\*\*/);
-      if (!m) continue;
-      const st = (b.match(/`(未対応|一部対応|済み)/) || [])[1];
-      if (st && st !== '済み') open.push({ title: m[1], state: st });
-    }
-    proposals = { open: open.length, items: open };
+  // 2. 店主の提案（保管庫の B.dir にある、いちばん新しい YYYY-MM-DD_店主の提案.md）
+  let prop = null;
+  const dir = B.dir && path.join(vault, B.dir);
+  const files = dir ? listDir(dir).filter(f => /^\d{4}-\d{2}-\d{2}.*\.md$/.test(f)).sort() : [];
+  if (files.length) {
+    const file = files[files.length - 1];
+    const t = fs.readFileSync(path.join(dir, file), 'utf8');
+    const say = (mdSection(t, /^##\s*店主のひとこと/) || {}).body || '';
+    const kinds = [['fix', '直した方がいい人材'], ['skill', '改善できるスキル'], ['hire', '採用の提案'], ['tidy', '整理の提案']];
+    const groups = kinds.map(([k, label]) => {
+      const body = (mdSection(t, new RegExp('^##\\s*' + label)) || {}).body || '';
+      const items = [];
+      for (const b of body.split(/\r?\n(?=- \*\*)/)) {
+        const m = b.match(/^- \*\*(.+?)\*\*\s*(?:`(未対応|済み|見送り)`)?/);
+        if (!m) continue;
+        const detail = b.split(/\r?\n/).slice(1).map(l => l.replace(/^\s*-\s*/, '').trim()).filter(Boolean);
+        items.push({ title: m[1], state: m[2] || '未対応', detail });
+      }
+      return { kind: k, label, items };
+    });
+    prop = { file: B.dir + '/' + file, date: file.slice(0, 10), say, groups, open: groups.reduce((n, g) => n + g.items.filter(x => x.state === '未対応').length, 0) };
   }
   const task = loadScheduledTasks().find(t => t.id === B.taskId);
   const now = Date.now();
@@ -772,7 +767,7 @@ function barkeepInfo() {
   const key = 'bar:' + (latest ? latest.sid : '');
   return {
     enabled: true, name: B.name || '店主', taskId: B.taskId, taskName: (task && (task.displayName || task.id)) || B.taskId,
-    latest, log, proposals, running, next, vaultName: R.punk.vaultName || '', logPath: B.log || '', proposalsPath: B.proposals || '',
+    latest, prop, running, next, vaultName: R.punk.vaultName || '',
     unread: !!latest && latest.ts > (rs[key] || 0),
   };
 }
