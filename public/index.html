@@ -289,6 +289,8 @@ button, select, input, textarea { font: inherit; }
 .bk li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 10px; margin: 4px 0; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.14); border-radius: 6px; font-size: 14.5px; line-height: 1.6; }
 .bk li .tx { flex: 1; }
 .bk li .btn { flex: none; font-size: 13px; padding: 2px 10px; }
+.bk li .dt { margin-top: 3px; font-size: 13.5px; color: var(--muted); }
+.bk li .st.done { color: var(--muted); border-color: var(--muted); }
 .bk li .st { flex: none; font-size: 12px; color: var(--warn); border: 1px solid var(--warn); border-radius: 4px; padding: 0 5px; }
 .bk .lastrep { font-size: 14.5px; line-height: 1.75; padding: 10px 14px; background: rgba(0,0,0,.25); border-radius: 6px; max-height: 260px; overflow: auto; }
 .bk details summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
@@ -961,11 +963,12 @@ async function loadBar() { try { BAR = await (await fetch('/api/barkeep', { cach
 const inl = t => esc(String(t)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
 const mdDay = ts => { const d = new Date(ts); return `${d.getMonth() + 1}/${d.getDate()}(${'日月火水木金土'[d.getDay()]}) ${hm(ts)}`; };
 function barLine(b) {
-  if (!b.log && !b.latest) return `まだ見直しの報告は届いていないな。次は <b>${b.next ? mdDay(b.next) : '—'}</b> に見直すぜ。`;
-  const ask = b.log ? b.log.ask.length : 0, ch = b.log ? b.log.changed.length : 0, open = b.proposals ? b.proposals.open : 0;
-  return `${b.running ? 'いま週の見直しの最中だ。' : ''}${b.log ? `<b>${esc(b.log.head.replace(/（.*$/, ''))}</b> の見直しで <b>${ch}</b> つ直しておいたぜ。` : ''}`
-    + `<br>決めてほしいことが <b>${ask}</b> つ、まだ手をつけてない改善案が <b>${open}</b> 件ある。`
-    + `<span class="hint">▶ クリックで店主の報告を聞く・直しを頼む　｜　次の見直し ${b.next ? mdDay(b.next) : '—'}</span>`;
+  const P = b.prop;
+  if (!P) return `まだ見直しはしていないな。酒場の連中の働きぶりを見て、<b>${b.next ? mdDay(b.next) : '次の日曜'}</b> に提案を持ってくるぜ。`;
+  const n = k => P.groups.find(g => g.kind === k).items.filter(x => x.state === '未対応').length;
+  return `${b.running ? 'いま酒場の連中の働きぶりを見直している最中だ。<br>' : ''}直した方がいい人材 <b>${n('fix')}</b>・改善できるスキル <b>${n('skill')}</b>・採用の提案 <b>${n('hire')}</b>・整理 <b>${n('tidy')}</b>。`
+    + `<br>${P.open ? `まだ返事をもらってない提案が <b>${P.open}</b> 件あるぜ。` : '今ある提案は片づいたな。'}`
+    + `<span class="hint">▶ クリックで店主の提案を聞く・直しを頼む　｜　${P.date} の見直し　｜　次 ${b.next ? mdDay(b.next) : '—'}</span>`;
 }
 function barHTML() {
   const b = BAR;
@@ -986,23 +989,23 @@ async function openBarkeep() {
   if (MODAL !== 'barkeep') return;
   const b = BAR;
   if (!b || !b.enabled) { $('#modalBody').innerHTML = '<div class="none">店主の設定（roles.json の barkeep）がありません</div>'; return; }
-  const sid = b.latest && b.latest.sid;
-  const ask = (t, label = '🍺 これを頼む') => sid ? `<button class="btn" data-bar-ask="${esc(t)}">${label}</button>` : '';
+  const sid = b.latest && b.latest.sid, P = b.prop;
   const strip2 = t => String(t).replace(/\*\*/g, '').replace(/`/g, '');
   const link = f => `obsidian://open?vault=${encodeURIComponent(b.vaultName)}&file=${encodeURIComponent(f.replace(/\.md$/, ''))}`;
-  const L = b.log;
+  const verb = { fix: 'この人材を直してほしい', skill: 'このスキルを直してほしい', hire: 'この人材を採用してほしい', tidy: 'この整理を進めてほしい' };
+  const icon = { fix: '🛠', skill: '📜', hire: '🤝', tidy: '🧹' };
+  const groups = P ? P.groups.map(g => `<h3>${icon[g.kind]} ${esc(g.label)}（${g.items.filter(x => x.state === '未対応').length}）</h3>`
+    + (g.items.length ? `<ul>${g.items.map(x => `<li><span class="st ${x.state === '未対応' ? '' : 'done'}">${esc(x.state)}</span><span class="tx"><b>${inl(x.title)}</b>${x.detail.length ? `<div class="dt">${x.detail.map(d => `・${inl(d)}`).join('<br>')}</div>` : ''}</span>`
+      + (sid && x.state === '未対応' ? `<button class="btn" data-bar-ask="${esc(`店主の提案（${P.date}）の「${strip2(x.title)}」について、${verb[g.kind]}。直したら提案のファイルを「済み」にして。`)}">🍺 これを頼む</button>` : '') + `</li>`).join('')}</ul>` : '<div class="none">なし</div>')).join('') : '';
   $('#modalBody').innerHTML = `<div class="bk">
     <div class="intro"><img class="big" src="${RPG('barkeep')}" alt="">
-      <div style="flex:1"><div class="msgwin win"><div class="who">🍺 酒場の店主 ${esc(b.name)}</div><div>${barLine(b).replace(/<span class="hint">[\s\S]*<\/span>/, '')}<br>気になるものがあれば「これを頼む」で言ってくれ。見直しをした時の話の続きとして、その場で直しておくぜ。</div></div>
+      <div style="flex:1"><div class="msgwin win"><div class="who">🍺 酒場の店主 ${esc(b.name)}</div><div>${P && P.say ? mdLite(P.say) : barLine(b).replace(/<span class="hint">[\s\S]*<\/span>/, '')}<br>気に入った提案があれば「これを頼む」で言ってくれ。見直しの話の続きとして、その場で直しておくぜ。</div></div>
         <div class="rep-actions">
           ${sid ? `<button class="btn big" data-chat="dir:${esc(sid)}">💬 店主に頼む（話す）</button>` : ''}
-          ${b.logPath ? `<a class="btn" href="${link(b.logPath)}">📓 改善ログを開く</a>` : ''}${b.proposalsPath ? `<a class="btn" href="${link(b.proposalsPath)}">📋 改善の提案を開く</a>` : ''}
+          ${P ? `<a class="btn" href="${link(P.file)}">📓 提案のノートを開く</a>` : ''}
           <button class="btn" data-bar-run ${b.running ? 'disabled' : ''}>${b.running ? '⏳ 見直しの最中' : '▶ 今すぐ見直してもらう'}</button>
         </div></div></div>
-    ${L && L.ask.length ? `<h3>🗳 決めてほしいこと（${L.ask.length}）</h3><ul>${L.ask.map(x => `<li><span class="tx">${inl(x)}</span>${ask('次のことについて、進め方を決めて直してほしい：' + strip2(x))}</li>`).join('')}</ul>` : ''}
-    ${L && L.changed.length ? `<h3>🔧 ${esc(L.head)} に直したこと（${L.changed.length}）</h3><ul>${L.changed.map(x => `<li><span class="tx">${inl(x)}</span></li>`).join('')}</ul>` : ''}
-    ${b.proposals ? `<h3>📋 まだ手をつけていない改善案（${b.proposals.open} 件）</h3>
-      <details ${b.proposals.open <= 6 ? 'open' : ''}><summary>一覧を開く・閉じる</summary><ul>${b.proposals.items.map(x => `<li><span class="st">${esc(x.state)}</span><span class="tx">${inl(x.title)}</span>${ask('改善の提案の「' + strip2(x.title) + '」を直してほしい')}</li>`).join('')}</ul></details>` : ''}
+    ${groups || '<div class="none" style="margin-top:14px">まだ提案はありません。「今すぐ見直してもらう」で最初の見直しを頼めます。</div>'}
     ${b.latest ? `<h3>💬 見直しのセッションの最後の報告（${mdDay(b.latest.ts)}）</h3><div class="lastrep">${mdLite(b.latest.text)}</div>` : ''}
   </div>`;
   if (sid && b.unread) { fetch('/api/barkeep/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sid }) }).then(() => { BAR.unread = false; render(); }).catch(() => {}); }
@@ -1495,7 +1498,7 @@ function chatMeta(key) {
   if (key === 'secretary') return { name: secName(), img: RPG(catLook()), sub: '全部のダンジョンの様子・冒険の書・予定をまとめて答えます。「〇〇の動画を作って」のように新しい仕事を頼むと、勇者を派遣して引きつぎます。' };
   if (key.startsWith('dir:') && BAR && BAR.latest && key.slice(4) === BAR.latest.sid) {
     return { name: `酒場の店主 ${BAR.name}`, img: RPG('barkeep'),
-      sub: `週 1 回の見直し「${BAR.taskName}」の続きとして話します。直してほしいことを頼むと、その場でスキルやエージェントを直します（スキルとエージェントの変更は Git で戻せます。許可が必要なコマンドは実行できないことがあります）。` };
+      sub: `人材とスキルの見直し「${BAR.taskName}」の続きとして話します。提案の直しや採用を頼むと、その場で人材の定義やスキルを直します（変更は Git で戻せます。許可が必要なコマンドは実行できないことがあります）。` };
   }
   if (key.startsWith('dir:')) {
     const sid = key.slice(4);
