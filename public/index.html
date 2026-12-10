@@ -29,6 +29,7 @@ button, select, input, textarea { font: inherit; }
 .btn:hover { border-color: var(--gold); color: var(--gold); }
 .btn:disabled { opacity: .4; cursor: default; border-color: #777; color: #aaa; }
 .btn.on { border-color: var(--work); color: var(--work); }
+.btn.muted { opacity: .45; text-decoration: line-through; }
 .btn.big { font-size: 15px; padding: 6px 16px; }
 .speed { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
 .speed select { background: #18206a; color: #fff; border: 2px solid #fff; border-radius: 6px; padding: 2px 4px; cursor: pointer; }
@@ -415,6 +416,7 @@ button, select, input, textarea { font: inherit; }
     <div class="st">冒険中のダンジョン <span class="n" id="nTable" style="color:var(--gold)">0</span></div>
     <div class="st">戦っている仲間 <span class="n" id="nWork" style="color:var(--work)">0</span></div>
     <div class="st">未読の冒険の書 <span class="n" id="nRep" style="color:var(--warn)">0</span></div>
+    <button class="btn" id="soundBtn" title="このアプリで音を出すかどうか（読み上げ・効果音のすべて）">🔔 音 オン</button>
     <button class="btn" id="ttsBtn" title="冒険の書の読み上げ（VOICEVOX）">🔊 読み上げ オン</button>
     <label class="speed" title="読み上げの速さ">速さ <select id="ttsSpeed"><option value="0.8">×0.8</option><option value="1.0">×1.0</option><option value="1.1">×1.1</option><option value="1.2">×1.2</option><option value="1.3">×1.3</option><option value="1.4">×1.4</option><option value="1.5">×1.5</option><option value="1.6">×1.6</option><option value="1.8">×1.8</option><option value="2.0">×2.0</option></select></label>
     <div class="st" id="status"></div>
@@ -496,7 +498,14 @@ const heroImg = l => RPG('hero_' + ('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.indexOf(l) % 4)
 const BGS = ['forest', 'cave', 'castle', 'snow'];
 
 // ---------- 読み上げ（VOICEVOX） ----------
+// 音: アプリ全体で音を出すかどうか（オフなら読み上げも効果音も鳴らさない）。読み上げ: VOICEVOX で読むかどうか（音がオンのときだけ）
+let SOUND_ON = store('sound') !== 'off';
 let TTS_ON = store('tts') !== 'off';
+const voiceOn = () => SOUND_ON && TTS_ON;
+function soundButton() {
+  const b = $('#soundBtn'); b.textContent = SOUND_ON ? '🔔 音 オン' : '🔕 音 オフ'; b.classList.toggle('on', SOUND_ON);
+  const t = $('#ttsBtn'); t.classList.toggle('muted', !SOUND_ON); t.title = SOUND_ON ? '冒険の書の読み上げ（VOICEVOX）' : '音がオフなので読み上げません（左の「音」をオンにすると読みます）';
+}
 let TTS_SPEED = store('ttsSpeed') || '1.3';
 const TTS = { token: 0, audio: null, el: null };
 function ttsButton() { const b = $('#ttsBtn'); b.textContent = TTS_ON ? '🔊 読み上げ オン' : '🔇 読み上げ オフ'; b.classList.toggle('on', TTS_ON); }
@@ -528,6 +537,7 @@ function chunks(text) {
 function ttsStop() { TTS.token++; if (TTS.audio) { TTS.audio.pause(); TTS.audio = null; } document.querySelectorAll('[data-speak]').forEach(b => b.textContent = '🔊 読み上げる'); }
 async function speak(text) {
   ttsStop();
+  if (!SOUND_ON) { toast('音がオフになっています（上の「🔕 音 オフ」を押すとオンにできます）'); return; }
   if (!TTS_ON) { toast('読み上げはオフになっています（上のボタンでオンにできます）'); return; }
   const my = TTS.token, parts = chunks(text);
   document.querySelectorAll('[data-speak]').forEach(b => b.textContent = '⏳ 準備中（止める）');
@@ -788,7 +798,7 @@ function bookArrived() {
 }
 const clampX = x => Math.min(innerWidth - 130, Math.max(130, x));
 function chime() {
-  if (typeof TTS_ON === 'undefined' || !TTS_ON) return;
+  if (typeof SOUND_ON === 'undefined' || !SOUND_ON) return;
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
     const t0 = AC.currentTime + .03;
@@ -803,7 +813,7 @@ function chime() {
 // クリアのファンファーレ（短いピコピコ音。読み上げがオンのときだけ鳴らす）
 let AC = null;
 function fanfare() {
-  if (typeof TTS_ON === 'undefined' || !TTS_ON) return;
+  if (typeof SOUND_ON === 'undefined' || !SOUND_ON) return;
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
     const notes = [[659, 0, .1], [784, .1, .1], [988, .2, .1], [1319, .3, .16], [1175, .5, .1], [1319, .6, .5]];
@@ -1137,7 +1147,7 @@ async function openReport(sid) {
   $('#modalBody').innerHTML = reportHTML();
   if (!REPORT.error) {
     fetch('/api/report/read', { method: 'POST', body: JSON.stringify({ sid }) }).then(poll);
-    if (TTS_ON) speak(`${REPORT.title}の冒険の書です。` + REPORT.text);
+    if (voiceOn()) speak(`${REPORT.title}の冒険の書です。` + REPORT.text);
   }
 }
 async function openPunk() {
@@ -1249,7 +1259,7 @@ async function openIntro(agent) {
       <div class="rep-actions"><button class="btn" data-zukan="${esc(agent)}">📜 名簿で見る</button><button class="btn" data-chat="emp:${esc(agent)}">💬 話しかける</button><button class="btn" data-look="staff:${esc(agent)}">🎨 見た目を変える</button></div></div></div>`);
   const t0 = Date.now(); clearInterval(TYPE_T);
   TYPE_T = setInterval(() => { const el = $('#typed'); if (!el || MODAL !== 'intro') return clearInterval(TYPE_T); const i = Math.ceil((Date.now() - t0) / 30); el.textContent = text.slice(0, i); if (i >= text.length) clearInterval(TYPE_T); }, 30);
-  if (TTS_ON) speak(text);
+  if (voiceOn()) speak(text);
 }
 // 見た目の設定。target: 'staff:<agent>' | 'commander' | 'cat'
 let LOOK_TAB = { cat: null, sex: '' };
@@ -1318,7 +1328,7 @@ async function startNewCase() {
     const r = await (await fetch('/api/case/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workplace: $('#ncPlace').value, title: $('#ncTitle').value.trim(), instruction: text }) })).json();
     if (r.error) { btn.disabled = false; return toast('派遣できませんでした：' + r.error); }
     closeModal(); toast(`「${r.case.title}」のダンジョンに勇者を派遣しました`);
-    if (TTS_ON) speak('勇者を派遣しました。');
+    if (voiceOn()) speak('勇者を派遣しました。');
     poll();
   } catch { btn.disabled = false; toast('サーバーにつながりませんでした'); }
 }
@@ -1390,7 +1400,7 @@ function chatEvent(key, ev) {
     if (ev.started) poll();
     if (!ev.idle) {
       CHAT.messages.push({ role: 'assistant', text: ev.text || '', error: ev.error || undefined });
-      if (TTS_ON && ev.text && !ev.error && MODAL === 'chat') speak(ev.text);
+      if (voiceOn() && ev.text && !ev.error && MODAL === 'chat') speak(ev.text);
     }
   }
   renderChat();
@@ -1458,7 +1468,7 @@ async function pollOnce() {
     const unread = j.reports.filter(x => x.unread);
     if (SEEN_REPORTS) {
       const fresh = unread.filter(x => !SEEN_REPORTS.has(x.sid + ':' + x.ts));
-      if (fresh.length && TTS_ON && !TTS.audio && MODAL !== 'report') announce(fresh[0]);
+      if (fresh.length && voiceOn() && !TTS.audio && MODAL !== 'report') announce(fresh[0]);
     }
     if (!SEEN_REPORTS) SEEN_REPORTS = new Set();
     for (const x of j.reports) SEEN_REPORTS.add(x.sid + ':' + x.ts);
@@ -1468,6 +1478,7 @@ async function pollOnce() {
 
 document.addEventListener('click', async e => {
   const t = e.target;
+  if (t.closest('#soundBtn')) { SOUND_ON = !SOUND_ON; store('sound', SOUND_ON ? 'on' : 'off'); soundButton(); if (!SOUND_ON) ttsStop(); else toast('音をオンにしました'); return; }
   if (t.closest('#ttsBtn')) { TTS_ON = !TTS_ON; store('tts', TTS_ON ? 'on' : 'off'); ttsButton(); if (!TTS_ON) ttsStop(); return; }
   const ck = t.closest('[data-chat]'); if (ck) return openChat(ck.dataset.chat);
   if (t.closest('[data-newcase]')) return openNewCase();
@@ -1512,9 +1523,9 @@ document.addEventListener('click', async e => {
   if (t.id === 'modalBg' || t.id === 'modalX') closeModal();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-ttsButton();
+ttsButton(); soundButton();
 $('#ttsSpeed').value = TTS_SPEED;
-$('#ttsSpeed').addEventListener('change', e => { TTS_SPEED = e.target.value; store('ttsSpeed', TTS_SPEED); if (TTS_ON) { ttsStop(); speak('この速さで読みます。'); } });
+$('#ttsSpeed').addEventListener('change', e => { TTS_SPEED = e.target.value; store('ttsSpeed', TTS_SPEED); if (voiceOn()) { ttsStop(); speak('この速さで読みます。'); } });
 setInterval(() => { $('#clock').textContent = new Date().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }, 1000);
 
 // ---------- フックからの知らせ（すぐに画面を読み直す） ----------
