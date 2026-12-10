@@ -153,6 +153,39 @@ button, select, input, textarea { font: inherit; }
 .pop { position: absolute; z-index: 8; left: 50%; top: 40%; font-family: var(--pix); font-size: 26px; color: var(--gold); text-shadow: 0 0 6px #000, 0 2px 0 #000; animation: rise 2.4s ease-out forwards; white-space: nowrap; }
 .clear { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; gap: 14px; background: rgba(5,6,26,.45); font-family: var(--pix); font-size: 28px; color: var(--gold); text-shadow: 0 0 8px #000; }
 .clear img { height: 90px; }
+/* ---- ダンジョン クリアの演出（セッションが終わってダンジョンを出るとき、約 9 秒） ---- */
+.dgn.ending { --el: 0s; max-height: 420px; overflow: hidden; border-color: var(--gold); animation: dgnfold 1.4s ease-in calc(var(--el) + 7.6s) forwards; }
+.dgn.ending .lane { filter: none; }
+.chip.st-clear { color: var(--gold); border-color: var(--gold); animation: blink 1s steps(2) infinite; }
+.dgn.ending .foe.dying img { animation: bshake .12s linear 8 calc(var(--el) + 0s), bdie .7s ease-in calc(var(--el) + 1s) forwards; }
+.dgn.ending .foe.dying .lbl { animation: fadeout .4s linear calc(var(--el) + 1.1s) forwards; }
+.dgn.ending .burst { position: absolute; right: 40px; bottom: 50px; z-index: 6; font-size: 110px; color: #fff; text-shadow: 0 0 20px #fff, 0 0 40px var(--gold); opacity: 0; pointer-events: none; animation: burst .8s ease-out calc(var(--el) + .9s) both; }
+.dgn.ending .flash { position: absolute; inset: 0; z-index: 7; background: #fff; opacity: 0; pointer-events: none; animation: flash .45s ease-out calc(var(--el) + 1s) both; }
+.dgn.ending .party { animation: walkout 1.3s ease-in calc(var(--el) + 6.2s) forwards; }
+.dgn.ending .member-sp .sprite { animation: hop .5s ease-in-out calc(var(--el) + 1.7s) 9; }
+.dgn.ending .member-sp:nth-child(2n) .sprite { animation-delay: calc(var(--el) + 1.95s); }
+.confetti { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; top: -14px; width: 8px; height: 12px; background: var(--c); opacity: 0; animation: confetti 2.6s linear calc(var(--el) + 1.8s + var(--d)) 2; }
+.victory { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
+.victory .rays { position: absolute; left: 50%; top: 50%; width: 360px; height: 360px; margin: -180px 0 0 -180px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,209,102,.35) 0 10deg, transparent 10deg 20deg); opacity: 0; animation: raysin .6s ease-out calc(var(--el) + 1.6s) both, spin 6s linear calc(var(--el) + 1.6s) infinite; mask: radial-gradient(circle, #000 30%, transparent 70%); -webkit-mask: radial-gradient(circle, #000 30%, transparent 70%); }
+.victory .chest { position: relative; height: 84px; opacity: 0; filter: drop-shadow(0 0 14px var(--gold)); animation: chestin .7s cubic-bezier(.3,1.6,.5,1) calc(var(--el) + 1.9s) both; }
+.victory .vt { position: relative; font-family: var(--pix); font-size: 34px; color: var(--gold); text-shadow: 0 3px 0 #05061a, 0 0 12px #000, 0 0 22px rgba(255,209,102,.8); opacity: 0; animation: titledrop .6s cubic-bezier(.3,1.5,.5,1) calc(var(--el) + 1.6s) both; }
+.victory .vmsg { position: relative; padding: 4px 14px; font-size: 14.5px; text-align: center; opacity: 0; animation: fadein .5s ease-out calc(var(--el) + 2.7s) both; }
+.victory .vmsg b { color: var(--gold); font-weight: normal; }
+@keyframes bshake { 0%,100% { transform: translateX(0); filter: brightness(1.8); } 50% { transform: translateX(-7px); filter: brightness(3) saturate(0); } }
+@keyframes bdie { 0% { opacity: 1; transform: scale(1); filter: brightness(3); } 100% { opacity: 0; transform: scale(1.6, .2) translateY(40px); filter: brightness(5) blur(3px); } }
+@keyframes fadeout { to { opacity: 0; } }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes burst { 0% { opacity: 0; transform: scale(.2) rotate(0); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.8) rotate(60deg); } }
+@keyframes flash { 0% { opacity: 0; } 20% { opacity: .85; } 100% { opacity: 0; } }
+@keyframes hop { 0%,100% { transform: translateX(-50%) translateY(0); } 40% { transform: translateX(-50%) translateY(-26px); } }
+@keyframes walkout { 0% { transform: none; } 100% { transform: translateX(-130%); opacity: .2; } }
+@keyframes confetti { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 1; transform: translateY(230px) rotate(540deg); } }
+@keyframes raysin { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: scale(1); } }
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes chestin { from { opacity: 0; transform: translateY(-60px) scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes titledrop { from { opacity: 0; transform: translateY(-40px) scale(1.6); } to { opacity: 1; transform: none; } }
+@keyframes dgnfold { 0% { max-height: 420px; opacity: 1; } 100% { max-height: 0; opacity: 0; margin-top: 0; margin-bottom: 0; border-width: 0; } }
 .dgn-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 12px 8px; font-size: 14px; background: #0d1033; border-top: 1px solid rgba(255,255,255,.15); }
 .hpbar { flex: 1 1 200px; height: 12px; background: #2a2f62; border: 2px solid #e8e4ff; border-radius: 7px; overflow: hidden; box-shadow: 0 0 0 1px #05061a; }
 .hpbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #ff8a5c); }
@@ -607,13 +640,68 @@ function dungeonHTML(t, party, letter) {
     ${real ? qlist : ''}
   </div>`;
 }
+// ダンジョンが消えた（セッションが終わった）ら、すぐ消さずに「クリア」の演出を約 9 秒見せてから消す
+let LAST_DGN = new Map();
+const ENDING = new Map(), END_MS = 9000;
+function trackEndings(st, byTable, live) {
+  const cur = new Set(st.tables.map(t => t.sid)), wait = new Set((st.waitingTables || []).map(w => w.sid));
+  for (const sid of cur) ENDING.delete(sid); // また動き出したら演出をやめて、ふつうのダンジョンに戻す
+  for (const [sid, e] of LAST_DGN) {
+    if (cur.has(sid) || wait.has(sid) || ENDING.has(sid)) continue;
+    const start = Date.now();
+    ENDING.set(sid, { ...e, start, dur: dur(e.t.startTs || e.t.lastTs) });
+    fanfare();
+    setTimeout(() => { if (ENDING.get(sid)?.start === start) { ENDING.delete(sid); render(); } }, END_MS);
+  }
+  LAST_DGN = new Map(st.tables.map(t => [t.sid, { t, party: byTable.get(t.sid) || [], letter: heroLetter(t.sid, live) }]));
+}
+function endingHTML(e) {
+  const { t, party, letter } = e;
+  const bg = BGS[hash(t.sid) % BGS.length];
+  const { items } = questFor(t);
+  const total = items.length;
+  const boss = items[total - 1]?.title || '冒険の書をまとめる';
+  const members = party.map(p => `<div class="member-sp"><img class="sprite" src="${RPG(lookOf(p.seat.agent))}" alt=""><div class="name-plate win">${esc(p.seat.name)}</div></div>`).join('');
+  const hero = `<div class="member-sp hero"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
+  const colors = ['#ffd166', '#ff9ad5', '#9cc8ff', '#7ef0a0', '#b9a2ff'];
+  const conf = Array.from({ length: 22 }, (_, i) => `<i style="left:${(i * 47 + 5) % 100}%;--d:${((i * 7) % 10) * 0.12}s;--c:${colors[i % 5]}"></i>`).join('');
+  return `<div class="dgn ending" data-start="${e.start}">
+    <div class="dgn-head"><span class="title">🏰 ${t.scheduledTaskId ? '⏰ ' : ''}${esc(t.title)}</span><span class="chip hero">勇者${letter}</span><span class="chip st-clear">🏆 クリア</span><span class="elapsed">冒険 ${e.dur}</span></div>
+    <div class="dgn-now">🏆 ボス「<b>${esc(boss)}</b>」を倒した！</div>
+    <div class="lane" style="--bg:url(img/rpg/bg_${bg}.jpg)">
+      <div class="party">${members}${hero}</div>
+      <div class="foes"><div class="foe boss dying"><img src="${RPG('boss_' + (hash(t.sid) % 4))}" alt=""><div class="lbl">👑 ${esc(boss)}</div></div></div>
+      <div class="burst">✸</div><div class="flash"></div><div class="confetti">${conf}</div>
+      <div class="victory"><div class="rays"></div><img class="chest" src="${RPG('prop_chest')}" alt=""><div class="vt">ダンジョン クリア！</div>
+        <div class="vmsg win">勇者${letter}たちは <b>冒険の書</b> を手に入れた！<br>総司令部へ帰還します…</div></div>
+    </div>
+    <div class="dgn-foot"><span class="left">倒した <b>${total}</b> / ${total} 体・すべて撃破</span><div class="hpbar"><i style="width:100%"></i></div></div>
+  </div>`;
+}
+// クリアのファンファーレ（短いピコピコ音。読み上げがオンのときだけ鳴らす）
+let AC = null;
+function fanfare() {
+  if (typeof TTS_ON === 'undefined' || !TTS_ON) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = [[659, 0, .1], [784, .1, .1], [988, .2, .1], [1319, .3, .16], [1175, .5, .1], [1319, .6, .5]];
+    const t0 = AC.currentTime + .05;
+    for (const [f, at, len] of notes) {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(0.07, t0 + at + .01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+      o.connect(g).connect(AC.destination); o.start(t0 + at); o.stop(t0 + at + len + .02);
+    }
+  } catch { /* 音が出せない環境では鳴らさない */ }
+}
 function dungeonsHTML(st) {
   const byTable = new Map(st.tables.map(t => [t.sid, []]));
   for (const r of st.roles) for (const seat of r.seats) (seat.occupants || []).forEach((o, i) => {
     if (o.atTable && byTable.has(o.sid)) byTable.get(o.sid).push({ r, seat, o, i });
   });
   const live = st.tables.map(t => t.sid);
-  const list = st.tables.map(t => dungeonHTML(t, byTable.get(t.sid), heroLetter(t.sid, live))).join('');
+  trackEndings(st, byTable, live);
+  const list = st.tables.map(t => dungeonHTML(t, byTable.get(t.sid), heroLetter(t.sid, live))).join('') + [...ENDING.values()].map(endingHTML).join('');
   const coming = (st.pendingCases || []).map(c => `<div class="dgn coming"><div class="dgn-head"><span class="title">🚶 ${esc(c.title)}</span><span class="chip">${esc(c.workplaceName)}</span></div>
       <div class="dgn-now">勇者がダンジョンに向かっています…</div>
       <div class="lane" style="--bg:url(img/rpg/bg_forest.jpg)"><div class="party"><div class="member-sp hero"><img class="sprite" src="${RPG('hero_0')}" alt=""><div class="name-plate win">勇者</div></div></div></div></div>`).join('');
@@ -655,6 +743,8 @@ function renderMap(st) {
   // 背景が流れる動きは、描きかえても続きから流れるように、時計に合わせて始める
   const now = performance.now() / 1000;
   document.querySelectorAll('#map .lane').forEach(l => { const d = parseFloat(getComputedStyle(l).animationDuration) || 0; if (d) l.style.animationDelay = `-${(now % d).toFixed(2)}s`; });
+  // クリアの演出も、描きかえで最初からやり直さないように、始まった時刻からの続きにする
+  document.querySelectorAll('#map .dgn.ending').forEach(d => d.style.setProperty('--el', `-${((Date.now() - Number(d.dataset.start)) / 1000).toFixed(2)}s`));
   document.querySelectorAll('#map [data-emp]').forEach(el => {
     const prev = before.get(el.dataset.emp);
     if (!prev || prev.w === where(el)) return;
