@@ -205,7 +205,7 @@ function pickDept(depts, ...texts) {
 // 会話を終えたあとも、Claude Code が裏で動かしたコマンド（動画の書き出しの見張りなど）が残っていることがある。
 // Claude Code のプロセスの子どもにシェルがいれば「裏で作業中」とみなす。
 const { execFile } = require('child_process');
-const PROCS = { byParent: new Map(), at: 0, busy: false };
+const PROCS = { byParent: new Map(), byPid: new Map(), at: 0, busy: false };
 function refreshProcs() {
   if (PROCS.busy || process.platform !== 'win32') return;
   PROCS.busy = true;
@@ -215,12 +215,13 @@ function refreshProcs() {
     if (err) return;
     try {
       const list = JSON.parse(out);
-      const m = new Map();
+      const m = new Map(), byPid = new Map();
       for (const p of Array.isArray(list) ? list : [list]) {
+        byPid.set(p.ProcessId, p);
         if (!m.has(p.ParentProcessId)) m.set(p.ParentProcessId, []);
         m.get(p.ParentProcessId).push(p);
       }
-      PROCS.byParent = m; PROCS.at = Date.now();
+      PROCS.byParent = m; PROCS.byPid = byPid; PROCS.at = Date.now();
     } catch { /* 次の回にもう一度 */ }
   });
 }
@@ -235,15 +236,89 @@ function isHelperShell(c) {
   try { body = Buffer.from(m[1], 'base64').toString('utf16le'); } catch { return false; }
   return /\$parseScript|Write-Result/.test(body);
 }
-function backgroundShells(pid) {
+// MCP の部品（Claude Code が起動したサーバー）は、名前に mcp が入っていなくても仕事ではない。
+// 登録されている MCP の起動コマンドを集めて、子プロセスのコマンドラインと照らし合わせる。
+const MCP_CMDS = { at: 0, base: [], byCwd: new Map() };
+const normCmd = s => String(s || '').replace(/\\/g, '/').replace(/"/g, '').toLowerCase();
+function mcpEntries(servers) {
   const out = [];
+  for (const v of Object.values(servers || {})) {
+    if (!v || typeof v !== 'object' || !v.command) continue; // http などの外部の MCP は子プロセスにならない
+    const exe = path.basename(normCmd(v.command)).replace(/\.(exe|cmd|bat|ps1)$/, '');
+    const args = (Array.isArray(v.args) ? v.args : []).map(normCmd).filter(a => a && !a.startsWith('-') && !/^\/[a-z]$/.test(a));
+    out.push({ exe, full: normCmd(v.command), args });
+  }
+  return out;
+}
+function mcpFromFile(file, pick) {
+  try { return mcpEntries(pick(JSON.parse(fs.readFileSync(file, 'utf8')))); } catch { return []; }
+}
+function walkMcpJson(dir, depth, out) {
+  if (depth < 0) return;
+  for (const name of listDir(dir)) {
+    const p = path.join(dir, name);
+    if (name === '.mcp.json') out.push(...mcpFromFile(p, j => j.mcpServers || j));
+    else if (name === 'plugin.json') out.push(...mcpFromFile(p, j => j.mcpServers));
+    else if (!name.includes('.') || name === '.claude-plugin') { const st = safeStat(p); if (st && st.isDirectory()) walkMcpJson(p, depth - 1, out); }
+  }
+}
+function mcpBase() {
+  if (Date.now() - MCP_CMDS.at < 60e3) return MCP_CMDS.base;
+  const out = [];
+  // ~/.claude.json（全体とプロジェクトごと）
+  out.push(...mcpFromFile(path.join(HOME, '.claude.json'), j => {
+    const all = { ...(j.mcpServers || {}) };
+    for (const [k, v] of Object.entries(j.projects || {})) for (const [n, s] of Object.entries(v.mcpServers || {})) all[k + ':' + n] = s;
+    return all;
+  }));
+  // Claude デスクトップアプリの設定
+  if (process.env.APPDATA) out.push(...mcpFromFile(path.join(process.env.APPDATA, 'Claude', 'claude_desktop_config.json'), j => j.mcpServers));
+  // プラグインの MCP（入れたプラグインは plugins/cache の下）
+  walkMcpJson(path.join(CLAUDE_DIR, 'plugins', 'cache'), 5, out);
+  MCP_CMDS.base = out; MCP_CMDS.at = Date.now(); MCP_CMDS.byCwd.clear();
+  return out;
+}
+function mcpCommands(cwd, parentCmd) {
+  const base = mcpBase();
+  const key = (cwd || '') + '|' + (parentCmd || '').length;
+  if (MCP_CMDS.byCwd.has(key)) return MCP_CMDS.byCwd.get(key);
+  const out = [...base];
+  if (cwd) out.push(...mcpFromFile(path.join(cwd, '.mcp.json'), j => j.mcpServers || j));
+  // デスクトップアプリなどが --mcp-config で渡した MCP（JSON そのもの、またはファイルの場所）
+  const re = /--mcp-config(?:=|\s+)("(?:[^"\\]|\\.)*"|\S+)/g;
+  let m;
+  while ((m = re.exec(parentCmd || ''))) {
+    let v = m[1].replace(/^"|"$/g, '').replace(/\\"/g, '"');
+    try { out.push(...mcpEntries((JSON.parse(v).mcpServers) || {})); continue; } catch { /* ファイルの場所 */ }
+    out.push(...mcpFromFile(v, j => j.mcpServers || j));
+  }
+  MCP_CMDS.byCwd.set(key, out);
+  return out;
+}
+function isMcpProcess(cmdline, mcps) {
+  const c = normCmd(cmdline);
+  return mcps.some(e => {
+    if (!e.exe) return false;
+    if (e.full.includes('/') ? !c.includes(e.full.replace(/\.(exe)$/, '')) && !c.includes(e.exe) : !c.includes(e.exe)) return false;
+    return e.args.every(a => c.includes(a));
+  });
+}
+// Claude Code が Bash / PowerShell ツールでコマンドを走らせるときに付ける目印。
+// 目印のないシェル（MCP の部品やフックなど、Claude Code が自分で起動したもの）は仕事として数えない
+const TOOL_SHELL = /__CLAUDE_MARK_PATH|__claude_|CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT|eval '/;
+function backgroundShells(pid, cwd) {
+  const out = [];
+  const parentCmd = PROCS.byPid.get(pid)?.CommandLine || '';
+  let mcps = null;
   for (const p of PROCS.byParent.get(pid) || []) {
     if (!SHELL.test(p.Name || '')) continue;
     const c = String(p.CommandLine || '');
     if (/mcp|uvx|hooks[\\/]tts|speak-hook/i.test(c)) continue;
     if (isHelperShell(c)) continue;
+    if (isMcpProcess(c, mcps || (mcps = mcpCommands(cwd, parentCmd)))) continue;
+    if (!TOOL_SHELL.test(c)) continue;
     const m = c.match(/eval '((?:[^']|'\'')*)'/);
-    const body = (m ? m[1] : c).replace(/'\''/g, "'").replace(/\\"/g, '"').replace(/\s+/g, ' ').trim();
+    const body = (m ? m[1] : '').replace(/'\''/g, "'").replace(/\\"/g, '"').replace(/\s+/g, ' ').trim();
     out.push({ pid: p.ProcessId, command: body, start: Number(p.Start) || 0 });
   }
   return out;
@@ -458,7 +533,7 @@ function buildState() {
     else state = 'away';
 
     // 会話は止まっていても、裏でコマンドが動いているか
-    const bg = lp && state !== 'working' ? backgroundShells(lp.pid) : [];
+    const bg = lp && state !== 'working' ? backgroundShells(lp.pid, cwd) : [];
     const bgShell = bg.length ? { count: bg.length, activity: describeBg(bg) } : null;
 
     // サブエージェント
