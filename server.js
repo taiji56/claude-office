@@ -226,12 +226,22 @@ function refreshProcs() {
 }
 setInterval(refreshProcs, 15000); refreshProcs();
 const SHELL = /^(bash|sh|powershell|pwsh|cmd)\.exe$/i;
+// Claude Code の PowerShell ツールは、コマンドの安全確認（構文チェック）用の pwsh を
+// セッションのあいだずっと常駐させる。これは仕事ではないので「裏で動いているコマンド」に数えない
+function isHelperShell(c) {
+  const m = c.match(/-EncodedCommand\s+"?([A-Za-z0-9+/=]+)/i);
+  if (!m) return false;
+  let body = '';
+  try { body = Buffer.from(m[1], 'base64').toString('utf16le'); } catch { return false; }
+  return /\$parseScript|Write-Result/.test(body);
+}
 function backgroundShells(pid) {
   const out = [];
   for (const p of PROCS.byParent.get(pid) || []) {
     if (!SHELL.test(p.Name || '')) continue;
     const c = String(p.CommandLine || '');
     if (/mcp|uvx|hooks[\\/]tts|speak-hook/i.test(c)) continue;
+    if (isHelperShell(c)) continue;
     const m = c.match(/eval '((?:[^']|'\'')*)'/);
     const body = (m ? m[1] : c).replace(/'\''/g, "'").replace(/\\"/g, '"').replace(/\s+/g, ' ').trim();
     out.push({ pid: p.ProcessId, command: body, start: Number(p.Start) || 0 });
