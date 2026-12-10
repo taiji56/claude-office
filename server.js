@@ -25,6 +25,7 @@ const VOICEVOX = { host: '127.0.0.1', port: 50021, speaker: 3, speed: 1.3 };
 
 // 何秒以内に記録が書かれていたら「手を動かしている」とみなすか
 const ACTIVE_SEC = 60;
+const SUMMARY_WAIT_SEC = 30; // ターンが終わってから、アプリが「指示待ちかどうか」のまとめを書くまで待つ秒数
 // 部屋に表示する範囲（最後の動きからこれ以内のセッション）
 const SHOW_SESSION_MIN = 30;
 // 終わったサブエージェントを「完了」として残しておく時間
@@ -111,9 +112,13 @@ function describeTool(name, input = {}) {
   return { tool: name, verb, detail: short(detail, 70) };
 }
 function lastActivity(lines) {
-  let ts = null, act = null, prompt = null, title = null, cwd = null, ended = false;
+  let ts = null, act = null, prompt = null, title = null, cwd = null, ended = false, lastUuid = null, lastTools = null;
   for (let i = lines.length - 1; i >= 0; i--) {
     const o = lines[i];
+    if (!lastUuid && o.type === 'assistant' && o.uuid) {
+      lastUuid = o.uuid;
+      lastTools = Array.isArray(o.message?.content) ? o.message.content.filter(c => c.type === 'tool_use') : [];
+    }
     if (!cwd && o.cwd) cwd = o.cwd;
     if (!title && o.type === 'custom-title' && o.customTitle) title = o.customTitle;
     if (!prompt && o.type === 'last-prompt' && o.lastPrompt) prompt = o.lastPrompt;
@@ -125,7 +130,32 @@ function lastActivity(lines) {
     }
     if (act && ts && cwd && title !== null && prompt !== null) break;
   }
-  return { ts, act, prompt, title, cwd, ended };
+  return { ts, act, prompt, title, cwd, ended, lastUuid, lastTools };
+}
+
+// 「総司令官の指示待ち」の中身。Claude アプリで黄色い丸が付く状態
+// - 質問・許可の確認・プランの承認を出して止まっている（~/.claude/sessions の status が waiting）
+// - ターンは終わったが、アプリのまとめが blocked（人の返事がないと進めない）
+function waitingInfo(lp, la, ds) {
+  if (lp && lp.status === 'waiting') {
+    const tools = la.lastTools || [];
+    const ask = tools.find(c => c.name === 'AskUserQuestion');
+    if (ask) {
+      const q = (ask.input?.questions || [])[0];
+      return { kind: 'question', label: '質問への答えを待っている', text: short(q?.question || '', 120) };
+    }
+    if (tools.some(c => c.name === 'ExitPlanMode')) return { kind: 'plan', label: '作戦（プラン）の承認を待っている', text: '' };
+    const offer = tools.find(c => /start_session$/.test(c.name || ''));
+    if (offer) return { kind: 'offer', label: '新しいセッションにするか、答えを待っている', text: short(offer.input?.title || '', 80) };
+    const t = tools[tools.length - 1];
+    if (t) { const d = describeTool(t.name, t.input); return { kind: 'permission', label: '道具を使う許可を待っている', text: short(`${d.verb} ${d.detail}`.trim(), 120) }; }
+    return { kind: 'other', label: '総司令官の操作を待っている', text: typeof lp.waitingFor === 'string' ? short(lp.waitingFor, 80) : '' };
+  }
+  const ts = ds?.turnSummary;
+  if (lp && ts && ts.category === 'blocked' && ts.uuid && ts.uuid === la.lastUuid && !ds.isArchived) {
+    return { kind: 'blocked', label: '返事がないと先へ進めない', text: short(ts.need || ts.detail || '', 120) };
+  }
+  return null;
 }
 
 // ---------- クエスト（やることリスト → ダンジョンのモンスター） ----------
@@ -410,6 +440,9 @@ function loadDesktopSessionsNow() {
         desktopId: o.sessionId, cliSessionId: o.cliSessionId, title: o.title, cwd: o.cwd,
         createdAt: o.createdAt, lastActivityAt: o.lastActivityAt, isArchived: !!o.isArchived,
         scheduledTaskId: o.scheduledTaskId || null, model: o.model, lastFocusedAt: o.lastFocusedAt || 0,
+        // ターンの終わりにアプリが付けるまとめ（completed / review_ready / blocked）。blocked は「人の返事がないと進めない」
+        turnSummary: o.postTurnSummary ? { category: o.postTurnSummary.status_category || '', uuid: o.postTurnSummary.summarizes_uuid || '',
+          need: o.postTurnSummary.needs_action || '', detail: o.postTurnSummary.status_detail || '' } : null,
       };
       all.push(s);
       if (s.cliSessionId) byCli.set(s.cliSessionId, s);
@@ -528,8 +561,12 @@ function buildState() {
     if (isOfficeChat(cwd)) continue; // 画面から秘書や社員と話した記録は、案件ではない
     const lastTs = Math.max(t?.mtime || 0, lp?.updatedAt || 0);
     let state;
+    const waiting = waitingInfo(lp, la, ds);
     if (lp && lp.status === 'busy') state = 'working';
+    else if (waiting) state = 'waiting';
     else if (t && now - t.mtime < ACTIVE_SEC * 1000 && !la.ended) state = 'working';
+    // ターンが終わった直後で、アプリのまとめ（指示待ちかどうか）がまだ書かれていない → 少しのあいだ終わりにしない
+    else if (lp && ds && la.ended && la.lastUuid && ds.turnSummary?.uuid !== la.lastUuid && now - t.mtime < SUMMARY_WAIT_SEC * 1000) state = 'working';
     else if (lp) state = 'idle';
     else state = 'away';
 
@@ -573,7 +610,7 @@ function buildState() {
     for (const s of subs) if (!s.dept || s.dept === departments[departments.length - 1].id) s.dept = dept;
     sessions.push({
       id: sid, desktopId: ds?.desktopId || lp?.hostSessionId || null, title, cwd,
-      folder: cwd ? path.basename(cwd) : '', state, liveStatus: lp?.status || null,
+      folder: cwd ? path.basename(cwd) : '', state, waiting, liveStatus: lp?.status || null,
       entrypoint: lp?.entrypoint || null, scheduledTaskId: ds?.scheduledTaskId || null,
       activity: la.act, lastTs, dept, subagents: subs, live: !!lp, ended: la.ended, bgShell,
       quest, startTs: ds?.createdAt || firstTs(readHeadLines(t ? t.file : '', 5)) || lastTs,
@@ -618,7 +655,8 @@ function buildOffice(now, sessions, transcripts, desktop, live) {
 
   // 1. 会議室のテーブル（進行中の案件）
   // 社長の返事待ち（作業が終わって待機しているだけ）の案件は会議室から出し、報告をトレイに置く
-  const cands = sessions.filter(s => s.state === 'working' || s.bgShell || s.subagents.some(a => isAct(a.state)));
+  // 総司令官の返事を待っている案件（質問中・blocked）は、ダンジョンを閉じずに「指示待ち」で残す（冒険の書にはまだしない）
+  const cands = sessions.filter(s => s.state === 'working' || s.state === 'waiting' || s.bgShell || s.subagents.some(a => isAct(a.state)));
   for (const s of cands) if (!TABLE_SINCE.has(s.id)) TABLE_SINCE.set(s.id, now);
   for (const id of [...TABLE_SINCE.keys()]) if (!cands.some(s => s.id === id)) TABLE_SINCE.delete(id);
   cands.sort((a, b) => TABLE_SINCE.get(a.id) - TABLE_SINCE.get(b.id));
@@ -666,9 +704,9 @@ function buildOffice(now, sessions, transcripts, desktop, live) {
   });
   const queueOut = [];
   const tables = shown.map(s => ({
-    sid: s.id, title: s.title, dept: s.dept, state: s.state, activity: s.activity, scheduledTaskId: s.scheduledTaskId, quest: s.quest, startTs: s.startTs,
+    sid: s.id, title: s.title, dept: s.dept, state: s.state, waiting: s.waiting, desktopId: s.desktopId, activity: s.activity, scheduledTaskId: s.scheduledTaskId, quest: s.quest, startTs: s.startTs,
     director: DIRECTOR_NAME.get(s.id), lastTs: s.lastTs, cwd: s.cwd, bgShell: s.bgShell,
-    background: s.state !== 'working' && (!!s.bgShell || s.subagents.some(a => isAct(a.state))),
+    background: s.state !== 'working' && s.state !== 'waiting' && (!!s.bgShell || s.subagents.some(a => isAct(a.state))),
   }));
 
   // 3. 報告待ちトレイ（終わった案件の、ディレクターの最後の報告）

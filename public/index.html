@@ -117,6 +117,19 @@ button, select, input, textarea { font: inherit; }
 .chip.st-idle { color: var(--idle); border-color: var(--idle); }
 .chip.st-bg { color: var(--magic); border-color: var(--magic); }
 .chip.st-away { color: var(--away); }
+/* 総司令官の指示待ち（Claude アプリで黄色い丸が付いている）: 見出しが黄色く光り、たき火の前で「！」を出して待つ */
+.chip.st-wait { color: #1a1400; background: var(--idle); border-color: #fff; font-weight: bold; animation: blink 1.2s steps(2) infinite; }
+.dgn.waiting { border-color: var(--idle); animation: waitglow 1.6s ease-in-out infinite; }
+.dgn.waiting .dgn-head { background: linear-gradient(180deg, #6b5410, #3a2c06); border-bottom-color: var(--idle); }
+.dgn.waiting .dgn-now { background: #2a2208; }
+.dgn.waiting .lane { filter: brightness(.6) saturate(.85); }
+.dgn.waiting .member-sp .sprite { filter: brightness(.9) drop-shadow(0 4px 0 rgba(0,0,0,.35)); }
+.member-sp.asking::before { content: "！"; position: absolute; left: 50%; top: -8px; width: 28px; height: 28px; border-radius: 50%; text-align: center; font-family: var(--pix); font-size: 20px; line-height: 25px; color: #1a1400; background: var(--idle); border: 2px solid #fff; box-shadow: 0 0 0 2px #05061a, 0 0 12px rgba(255,216,110,.9); z-index: 5; animation: askbob 1s ease-in-out infinite; }
+@keyframes askbob { 0%,100% { transform: translateX(-50%); } 50% { transform: translateX(-50%) translateY(-5px); } }
+.waitsay { position: absolute; z-index: 6; top: 10px; max-width: 46%; font-size: 13px; line-height: 1.5; padding: 4px 10px; border-color: var(--idle); animation: float 2.4s ease-in-out infinite; }
+.waitsay b { color: var(--idle); font-weight: normal; }
+.wait-open { margin-left: 8px; font-size: 12.5px; padding: 0 10px; vertical-align: 1px; border-color: var(--idle); color: var(--idle); }
+@keyframes waitglow { 0%,100% { box-shadow: 0 0 0 2px #05061a, 0 5px 0 rgba(0,0,0,.35); } 50% { box-shadow: 0 0 0 2px #05061a, 0 0 18px 4px rgba(255,216,110,.55); } }
 .dgn-head .elapsed { margin-left: auto; color: var(--muted); font-size: 13px; }
 .dgn-now { padding: 5px 12px; font-size: 14.5px; background: #0d1033; border-bottom: 1px solid rgba(255,255,255,.15); }
 .dgn-now b { color: var(--gold); font-weight: normal; }
@@ -493,8 +506,17 @@ button, select, input, textarea { font: inherit; }
 const $ = s => document.querySelector(s);
 let STATE = null, MODAL = null, SCHED_VIEW = 'day', REPORT = null, PUNK = null;
 let CATALOG = null, LOOKS = { staff: {} }, INTROS = {};
-const STATE_JA = { working: '戦闘中', thinking: '作戦中', idle: '休憩中', away: '離脱', done: '帰還' };
-const STATE_COLOR = { working: 'var(--work)', thinking: 'var(--idle)', idle: 'var(--idle)', away: 'var(--away)', done: 'var(--done)' };
+const STATE_JA = { working: '戦闘中', thinking: '作戦中', idle: '休憩中', waiting: '総司令官の指示待ち', away: '離脱', done: '帰還' };
+const STATE_COLOR = { working: 'var(--work)', thinking: 'var(--idle)', idle: 'var(--idle)', waiting: 'var(--idle)', away: 'var(--away)', done: 'var(--done)' };
+// 指示待ちのダンジョンに出す、たき火の吹き出しと「いまの様子」の行
+function waitParts(t, left) {
+  const w = t.waiting || { label: '総司令官の指示を待っている', text: '' };
+  const btn = `<button class="btn wait-open" data-open-sid="${esc(t.sid)}" title="Claude デスクトップアプリで、このセッションを開いて答えます">🖥 Claude アプリで答える</button>`;
+  return {
+    say: `<div class="waitsay win" style="left:${left}px">❗ <b>総司令官、指示をください！</b>${w.text ? `<br>${esc(w.text)}` : ''}</div>`,
+    now: `❗ たき火の前で、総司令官の指示を待っています（${esc(w.label)}）${btn}`,
+  };
+}
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const RPG = n => `img/rpg/${n}.png`;
 const isActive = s => s === 'working' || s === 'thinking';
@@ -650,9 +672,9 @@ function counts(st) {
 function secretaryLine(st) {
   const c = counts(st);
   const unread = st.reports.filter(r => r.unread).length;
-  const rest = st.tables.filter(t => t.state === 'idle' && !t.background).length;
+  const rest = st.tables.filter(t => (t.state === 'idle' || t.state === 'waiting') && !t.background).length;
   let s = `総司令官、いま <b>${st.tables.length}</b> のダンジョンで冒険中、<b>${c.work}</b> 人が戦っていますにゃ。`;
-  if (rest) s += `<br>${rest} 組のパーティーが、たき火で指示を待っていますにゃ。`;
+  if (rest) s += `<br><b style="color:var(--idle)">❗ ${rest} 組のパーティーが、たき火で総司令官の指示を待っていますにゃ！</b>`;
   if (unread) s += `<br>冒険の書が <b>${unread}冊</b> 届いていますにゃ！`;
   const next = upcoming(st)[0];
   if (next) s += `<br>つぎは ${hm(next.p)}「${esc(strip(next.t.title).slice(0, 16))}」ですにゃ。`;
@@ -698,18 +720,20 @@ function questFor(t) {
 }
 function exploreHTML(t, party, letter, mode) {
   const bg = BGS[hash(t.sid) % BGS.length];
+  const wp = mode === 'waiting' ? waitParts(t, party.length * 74 + 170) : null;
   const moving = mode === 'working' || mode === 'bg';
   const scouts = party.filter(p => isActive(p.o.state));
   const members = party.map(p => `<div class="member-sp ${p.i ? 'clone' : ''} ${scouts.includes(p) ? 'scouting' : ''}" data-emp="${esc(empKey(p.seat, p.o, p.i))}" title="${esc(staffLabel(p.r.name, p.seat) + '：' + (p.o.description || ''))}">
       <img class="sprite" src="${RPG(lookOf(p.seat.agent))}" alt=""><div class="name-plate win">${esc(p.seat.name)}${p.i ? '（分身）' : ''}</div></div>`).join('');
-  const hero = `<div class="member-sp hero ${t.state === 'working' ? 'thinking' : ''}" data-dir="${esc(t.sid)}"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
-  const camp = mode === 'idle' ? `<img class="campfire" src="${RPG('prop_campfire')}" style="left:${party.length * 74 + 100}px" alt=""><span class="zzz" style="left:${party.length * 74 + 110}px;bottom:96px">Zz…</span>` : '';
+  const hero = `<div class="member-sp hero ${t.state === 'working' ? 'thinking' : mode === 'waiting' ? 'asking' : ''}" data-dir="${esc(t.sid)}"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
+  const camp = (mode === 'idle' || mode === 'waiting' ? `<img class="campfire" src="${RPG('prop_campfire')}" style="left:${party.length * 74 + 100}px" alt="">` : '')
+    + (mode === 'idle' ? `<span class="zzz" style="left:${party.length * 74 + 110}px;bottom:96px">Zz…</span>` : wp ? wp.say : '');
   const think = t.state === 'working' ? `<div class="think win" style="left:${party.length * 74 + 30}px">🗺 どう攻略するか、作戦を考え中…</div>` : '';
   const fog = moving ? '<div class="fog"><i>？</i><i>？</i><i>？</i></div>' : '';
   const doing = actText(t.bgShell ? t.bgShell.activity : t.activity);
   const sc = scouts.map(p => staffLabel(p.r.name, p.seat)).join(' と ');
-  const stChip = mode === 'working' ? '<span class="chip st-working">🔍 探索中</span>' : mode === 'bg' ? '<span class="chip st-bg">🔍 仲間が偵察中</span>' : mode === 'away' ? '<span class="chip st-away">離脱</span>' : '<span class="chip st-idle">⏸ 総司令官の指示待ち</span>';
-  const now = mode === 'idle' ? '⏸ たき火で休憩中。まだモンスターには出会っていない'
+  const stChip = mode === 'waiting' ? '<span class="chip st-wait">❗ 総司令官の指示待ち</span>' : mode === 'working' ? '<span class="chip st-working">🔍 探索中</span>' : mode === 'bg' ? '<span class="chip st-bg">🔍 仲間が偵察中</span>' : mode === 'away' ? '<span class="chip st-away">離脱</span>' : '<span class="chip st-idle">⏸ 総司令官の指示待ち</span>';
+  const now = wp ? wp.now : mode === 'idle' ? '⏸ たき火で休憩中。まだモンスターには出会っていない'
     : mode === 'away' ? 'パーティーは離脱している'
     : sc ? `🔍 <b>${esc(sc)}</b> が先を偵察している　<span style="color:var(--muted)">― ${esc(actText(scouts[0].o.activity) || scouts[0].o.description || '')}</span>`
     : `🔍 <b>勇者${letter}</b> はダンジョンを探索中。どんなモンスターがいるか、作戦を考えている${doing ? `　<span style="color:var(--muted)">― ${esc(doing)}</span>` : ''}`;
@@ -723,7 +747,7 @@ function exploreHTML(t, party, letter, mode) {
   </div>`;
 }
 function dungeonHTML(t, party, letter) {
-  const mode = t.state === 'working' ? 'working' : (t.bgShell || t.background) ? 'bg' : t.state === 'away' ? 'away' : 'idle';
+  const mode = t.state === 'working' ? 'working' : t.state === 'waiting' ? 'waiting' : (t.bgShell || t.background) ? 'bg' : t.state === 'away' ? 'away' : 'idle';
   const { items, real } = questFor(t);
   const wasReal = PREV_REAL.get(t.sid); PREV_REAL.set(t.sid, real);
   if (!real) return exploreHTML(t, party, letter, mode);
@@ -768,14 +792,17 @@ function dungeonHTML(t, party, letter) {
     : `<div class="foe ${f.cur ? 'cur' : ''} ${f.boss ? 'boss' : ''}" style="--i:${foes.indexOf(f)}" title="${esc(f.x.title)}"><img src="${RPG(f.boss ? 'boss_' + (hash(t.sid) % 4) : 'monster_' + (hash(f.x.title) % 12))}" alt="">${f.cur ? strike : ''}<div class="lbl">${f.boss ? '👑 ' : ''}${esc(f.x.title)}</div></div>`).join('');
   const members = party.map(p => `<div class="member-sp ${p.i ? 'clone' : ''} ${fighters.includes(p) ? 'fighting casting' : ''}" data-emp="${esc(empKey(p.seat, p.o, p.i))}" title="${esc(staffLabel(p.r.name, p.seat) + '：' + (p.o.description || ''))}">
       <img class="sprite" src="${RPG(lookOf(p.seat.agent))}" alt=""><div class="name-plate win">${esc(p.seat.name)}${p.i ? '（分身）' : ''}</div></div>`).join('');
-  const hero = `<div class="member-sp hero ${heroFight ? 'fighting' : ''}" data-dir="${esc(t.sid)}"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
-  const camp = mode === 'idle' ? `<img class="campfire" src="${RPG('prop_campfire')}" style="left:${party.length * 74 + 100}px" alt=""><span class="zzz" style="left:${party.length * 74 + 110}px;bottom:96px">Zz…</span>` : '';
+  const hero = `<div class="member-sp hero ${heroFight ? 'fighting' : mode === 'waiting' ? 'asking' : ''}" data-dir="${esc(t.sid)}"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
+  const wp = mode === 'waiting' ? waitParts(t, party.length * 74 + 170) : null;
+  const camp = (mode === 'idle' || mode === 'waiting' ? `<img class="campfire" src="${RPG('prop_campfire')}" style="left:${party.length * 74 + 100}px" alt="">` : '')
+    + (mode === 'idle' ? `<span class="zzz" style="left:${party.length * 74 + 110}px;bottom:96px">Zz…</span>` : wp ? wp.say : '');
   const clear = allDone ? `<div class="clear"><img src="${RPG('prop_chest')}" alt="">ダンジョン クリア！</div>` : '';
-  const stChip = mode === 'working' ? '<span class="chip st-working">⚔ 戦闘中</span>' : mode === 'bg' ? '<span class="chip st-bg">✦ 仲間が裏で戦闘中</span>' : mode === 'away' ? '<span class="chip st-away">離脱</span>' : '<span class="chip st-idle">⏸ 総司令官の指示待ち</span>';
+  const stChip = mode === 'waiting' ? '<span class="chip st-wait">❗ 総司令官の指示待ち</span>' : mode === 'working' ? '<span class="chip st-working">⚔ 戦闘中</span>' : mode === 'bg' ? '<span class="chip st-bg">✦ 仲間が裏で戦闘中</span>' : mode === 'away' ? '<span class="chip st-away">離脱</span>' : '<span class="chip st-idle">⏸ 総司令官の指示待ち</span>';
   const cur = !allDone ? items[ci] : null;
   const doing = actText(t.bgShell ? t.bgShell.activity : t.activity);
   const who = caster ? fighters.map(f => staffLabel(f.r.name, f.seat)).join(' と ') : `勇者${letter}`;
   const now = allDone ? '🏆 すべてのモンスターを倒した！ 冒険の書をまとめています'
+    : wp ? `${wp.now}　<span style="color:var(--muted)">次の相手：${esc(cur.title)}</span>`
     : mode === 'idle' ? `⏸ たき火で休憩中。総司令官の指示を待っています（次の相手：<b>${esc(cur.title)}</b>）`
     : encounter ? `❗ モンスターが現れた！　最初の相手：<b>${esc(cur.title)}</b>（全部で ${total} 体）`
     : walking ? `🚶 パーティーは先へ進んでいる…　次の相手：<b>${esc(cur.title)}</b>`
@@ -1180,7 +1207,7 @@ function tasksHTML(st) {
 }
 function whiteboardHTML(st) {
   const bgs = st.tables.filter(t => t.background);
-  const rest = st.tables.filter(t => t.state === 'idle' && !t.background);
+  const rest = st.tables.filter(t => (t.state === 'idle' || t.state === 'waiting') && !t.background);
   return `<h2 class="win-title">🗺 作戦の地図</h2><div class="mapsheet"><dl class="dl">
     <dt>冒険中のダンジョン</dt><dd>${st.tables.length} か所（上限 ${st.office.maxTables}）</dd>
     <dt>戦っている仲間</dt><dd>${counts(st).work} 人</dd>
@@ -1218,6 +1245,7 @@ function dirDetailHTML(sid) {
   const q = x.quest || [];
   return `<div class="detail-head"><img src="${heroImg(l)}" alt=""><div style="flex:1"><h2 class="win-title">勇者${l}：${esc(x.title)}</h2><dl class="dl">
     <dt>じょうたい</dt><dd style="color:${STATE_COLOR[x.state]}">${STATE_JA[x.state]}</dd>
+    ${x.waiting ? `<dt>待っていること</dt><dd style="color:var(--idle)">${esc(x.waiting.label)}${x.waiting.text ? `<br>${esc(x.waiting.text)}` : ''}<br><button class="btn wait-open" style="margin:4px 0 0" data-open-sid="${esc(sid)}">🖥 Claude アプリで答える</button></dd>` : ''}
     <dt>いまやっていること</dt><dd>${esc(actText(x.activity) || '—')}</dd>
     ${t && t.bgShell ? `<dt>裏の戦い</dt><dd style="color:var(--work)">${esc(actText(t.bgShell.activity))}（${t.bgShell.count}本のコマンドが動いている）</dd>` : ''}
     <dt>パーティー</dt><dd>${esc(atts.join('、') || '勇者ひとり')}</dd>
@@ -1326,7 +1354,7 @@ function demo(j) {
   const phase = Math.floor(DEMO_TICK / 4) % 4;
   const q = ['ネタを決める', '構成案を書く', '構成チェック', '台本を書く', '台本チェック', '読みチェック', '声と画面を作る', '書き出し'].map((title, i) => ({ title, status: i < 3 + phase ? 'done' : i === 3 + phase ? 'doing' : 'todo' }));
   j.tables.push({ sid, title: 'ハリポタ解説 第12回（見本）', dept: 'video', state: 'working', activity: { verb: '部下に依頼', detail: '台本のチェック' }, lastTs: j.now, startTs: j.now - 42 * 60e3, background: false, quest: q });
-  j.tables.push({ sid: sid2, title: 'イーロン週報 11/27（見本）', dept: 'video', state: 'idle', activity: null, lastTs: j.now, startTs: j.now - 95 * 60e3, background: false, quest: [{ title: 'ニュースを集める', status: 'done' }, { title: '構成案を見せる', status: 'doing' }, { title: '動画を作る', status: 'todo' }, { title: '公開する', status: 'todo' }] });
+  j.tables.push({ sid: sid2, title: 'イーロン週報 11/27（見本）', dept: 'video', state: 'waiting', waiting: { kind: 'question', label: '質問への答えを待っている', text: '構成案はこれでいいですか？ 公開は今日の 18 時にしますか？' }, activity: null, lastTs: j.now, startTs: j.now - 95 * 60e3, background: false, quest: [{ title: 'ニュースを集める', status: 'done' }, { title: '構成案を見せる', status: 'doing' }, { title: '動画を作る', status: 'todo' }, { title: '公開する', status: 'todo' }] });
   const put = (roleId, s, desc, verb, on = true, state = 'working') => {
     const r = j.roles.find(x => x.id === roleId); if (!r || !on) return;
     const seat = r.seats[0];
@@ -1607,7 +1635,14 @@ async function announce(rep) {
   } catch { return; }
   speak(`総司令官、${strip(rep.title)}の冒険の書が届きましたにゃ。`);
 }
-let SEEN_REPORTS = null;
+let SEEN_REPORTS = null, SEEN_WAITS = null;
+async function announceWait(t) {
+  try {
+    const r = await (await fetch('/api/announce', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'wait:' + t.sid + ':' + t.lastTs }) })).json();
+    if (!r.first) return;
+  } catch { return; }
+  speak(`総司令官、${strip(t.title)}のパーティーが指示を待っていますにゃ。`);
+}
 let POLL_SEQ = 0, POLL_SHOWN = 0;
 // 問い合わせは 1 本ずつ。答えを待つあいだに頼まれたら、終わったあとにもう 1 回だけ問い合わせる（サーバーに行列を作らない）
 let POLL_BUSY = false, POLL_AGAIN = false;
@@ -1634,6 +1669,13 @@ async function pollOnce() {
       const fresh = unread.filter(x => !SEEN_REPORTS.has(x.sid + ':' + x.ts));
       if (fresh.length && voiceOn() && !TTS.audio && MODAL !== 'report') announce(fresh[0]);
     }
+    // 新しく「指示待ち」になったダンジョンを知らせる（最初の読み込みのときは知らせない）
+    const waits = j.tables.filter(x => x.state === 'waiting');
+    if (SEEN_WAITS && voiceOn() && !TTS.audio) {
+      const fw = waits.find(x => !SEEN_WAITS.has(x.sid + ':' + x.lastTs));
+      if (fw) announceWait(fw);
+    }
+    SEEN_WAITS = new Set(waits.map(x => x.sid + ':' + x.lastTs));
     if (!SEEN_REPORTS) SEEN_REPORTS = new Set();
     for (const x of j.reports) SEEN_REPORTS.add(x.sid + ':' + x.ts);
     $('#status').innerHTML = `<span style="color:var(--muted);font-size:13px">更新 ${hm(j.now)}</span>`;
@@ -1667,6 +1709,11 @@ document.addEventListener('click', async e => {
   const rep = t.closest('[data-rep]'); if (rep) return openReport(rep.dataset.rep);
   if (t.closest('[data-speak]')) { if (TTS.audio || t.closest('[data-speak]').textContent.includes('止める')) return ttsStop(); return speak(`${REPORT.title}の冒険の書です。` + REPORT.text); }
   if (t.closest('[data-back]')) { ttsStop(); return openModal('reports'); }
+  const os = t.closest('[data-open-sid]');
+  if (os) {
+    const r = await (await fetch('/api/open-session', { method: 'POST', body: JSON.stringify({ sid: os.dataset.openSid }) })).json();
+    return toast(r.ok ? 'Claude アプリで開きました。答えると冒険が続きます' : `開けませんでした：${r.error}`);
+  }
   if (t.closest('[data-open-app]')) {
     const r = await (await fetch('/api/open-session', { method: 'POST', body: JSON.stringify({ sid: REPORT.sid }) })).json();
     return toast(r.ok ? 'Claude アプリで開きました' : `開けませんでした：${r.error}`);
