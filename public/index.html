@@ -265,6 +265,33 @@ button, select, input, textarea { font: inherit; }
 
 /* ---- 酒場 ---- */
 .tavern { background-image: linear-gradient(180deg, rgba(10,8,20,.55), rgba(10,8,20,.72)), url(img/rpg/room_tavern.jpg); background-size: cover; background-position: center; }
+/* 酒場の店主（週 1 回の見直しの報告をくれる、特別な人） */
+.bar { position: relative; display: flex; align-items: flex-end; gap: 0; margin: 14px 14px 0; padding: 10px 16px 0; min-height: 220px; border: 3px solid var(--gold); border-radius: 10px; cursor: pointer;
+  background: radial-gradient(ellipse at 30% 30%, rgba(255,190,90,.28), transparent 60%), linear-gradient(180deg, rgba(60,30,10,.85), rgba(25,12,4,.9)); box-shadow: 0 0 0 2px #05061a, 0 0 22px rgba(255,180,80,.35) inset; overflow: hidden; }
+.bar:hover { box-shadow: 0 0 0 2px #05061a, 0 0 26px rgba(255,200,100,.7); }
+.bar .shelf { position: absolute; left: 0; right: 0; top: 18px; height: 10px; background: linear-gradient(#6b4520, #3a220c); box-shadow: 0 3px 0 rgba(0,0,0,.4); }
+.bar .bottles { position: absolute; left: 22px; top: -6px; font-size: 22px; letter-spacing: 6px; filter: saturate(.8); }
+.bar .keep { position: relative; width: 150px; height: 200px; flex: none; }
+.bar .keep .sprite { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); height: 200px; animation: polish 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
+.bar .counter { position: relative; z-index: 3; height: 128px; margin-left: -70px; align-self: flex-end; filter: drop-shadow(0 4px 0 rgba(0,0,0,.45)); }
+.bar .keep-name { position: absolute; left: 14px; bottom: 8px; z-index: 5; font-size: 13px; padding: 1px 10px; color: var(--gold); border-color: var(--gold); }
+.bar .keep-name .lv { font-size: 11px; }
+.bar .talk { position: relative; z-index: 4; flex: 1; align-self: center; margin: 0 0 20px 14px; font-size: 14.5px; line-height: 1.7; padding: 10px 14px; border-color: var(--gold); }
+.bar .talk b { color: var(--gold); font-weight: normal; }
+.bar .talk .hint { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+.bar .newmark { position: absolute; right: 12px; top: 10px; z-index: 6; font-family: var(--pix); font-size: 15px; padding: 1px 10px; border-radius: 12px; background: var(--warn); color: #fff; border: 2px solid #fff; box-shadow: 0 0 0 2px #05061a; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes polish { 0%,100% { transform: translateX(-50%) rotate(0); } 50% { transform: translateX(-50%) rotate(-2deg) translateY(-2px); } }
+.bk .rep-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin-top: 10px; }
+.bk .rep-actions .btn { flex: none; height: auto; text-decoration: none; }
+.bk .intro { align-items: flex-start; }
+.bk h3 { margin: 18px 0 6px; font-family: var(--pix); font-weight: normal; color: var(--gold); font-size: 17px; }
+.bk ul { list-style: none; margin: 0; padding: 0; }
+.bk li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 10px; margin: 4px 0; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.14); border-radius: 6px; font-size: 14.5px; line-height: 1.6; }
+.bk li .tx { flex: 1; }
+.bk li .btn { flex: none; font-size: 13px; padding: 2px 10px; }
+.bk li .st { flex: none; font-size: 12px; color: var(--warn); border: 1px solid var(--warn); border-radius: 4px; padding: 0 5px; }
+.bk .lastrep { font-size: 14.5px; line-height: 1.75; padding: 10px 14px; background: rgba(0,0,0,.25); border-radius: 6px; max-height: 260px; overflow: auto; }
+.bk details summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
 .tavern-body { display: flex; flex-wrap: wrap; gap: 18px 14px; padding: 18px 14px 14px; align-items: flex-start; }
 .ttable { position: relative; padding: 30px 8px 6px; border-radius: 10px; background: rgba(60,36,18,.62); border: 2px solid rgba(255,214,150,.45); box-shadow: inset 0 0 0 2px rgba(0,0,0,.25); }
 .ttable.lit { border-color: var(--work); }
@@ -925,7 +952,66 @@ function tavernHTML(st) {
   return `<div class="place tavern full">
     <div class="place-head"><span class="nm">🍺 酒場</span><span class="cnt">人材が勇者に呼ばれるのを待っている。クリックすると自己紹介</span>${out ? `<span class="on">● ${out}人出撃中</span>` : ''}
       <span class="sp"><button class="btn" data-zukan>📜 人材名簿</button><button class="btn" data-skills>📘 スキル図鑑</button></span></div>
+    ${barHTML()}
     <div class="tavern-body">${tables}</div></div>`;
+}
+// ---------- 酒場の店主（週 1 回の見直しの報告） ----------
+let BAR = null;
+async function loadBar() { try { BAR = await (await fetch('/api/barkeep', { cache: 'no-store' })).json(); } catch { /* 前のまま */ } return BAR; }
+const inl = t => esc(String(t)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+const mdDay = ts => { const d = new Date(ts); return `${d.getMonth() + 1}/${d.getDate()}(${'日月火水木金土'[d.getDay()]}) ${hm(ts)}`; };
+function barLine(b) {
+  if (!b.log && !b.latest) return `まだ見直しの報告は届いていないな。次は <b>${b.next ? mdDay(b.next) : '—'}</b> に見直すぜ。`;
+  const ask = b.log ? b.log.ask.length : 0, ch = b.log ? b.log.changed.length : 0, open = b.proposals ? b.proposals.open : 0;
+  return `${b.running ? 'いま週の見直しの最中だ。' : ''}${b.log ? `<b>${esc(b.log.head.replace(/（.*$/, ''))}</b> の見直しで <b>${ch}</b> つ直しておいたぜ。` : ''}`
+    + `<br>決めてほしいことが <b>${ask}</b> つ、まだ手をつけてない改善案が <b>${open}</b> 件ある。`
+    + `<span class="hint">▶ クリックで店主の報告を聞く・直しを頼む　｜　次の見直し ${b.next ? mdDay(b.next) : '—'}</span>`;
+}
+function barHTML() {
+  const b = BAR;
+  if (!b || !b.enabled) return '';
+  return `<div class="bar" data-barkeep title="店主から、週 1 回の見直しの報告を聞く">
+    <div class="shelf"><span class="bottles">🍶🍷🍾🫙🍶🍷</span></div>
+    ${b.unread ? '<span class="newmark">NEW 報告</span>' : ''}
+    <div class="keep"><img class="sprite" src="${RPG('barkeep')}" alt=""></div>
+    <img class="counter" src="${RPG('prop_bar')}" alt="">
+    <div class="keep-name win">🍺 酒場の店主 ${esc(b.name)}</div>
+    <div class="talk win">${barLine(b)}</div>
+  </div>`;
+}
+async function openBarkeep() {
+  ttsStop();
+  showModal('barkeep', '<div class="none" style="padding:20px">店主の話を聞いています…</div>');
+  await loadBar();
+  if (MODAL !== 'barkeep') return;
+  const b = BAR;
+  if (!b || !b.enabled) { $('#modalBody').innerHTML = '<div class="none">店主の設定（roles.json の barkeep）がありません</div>'; return; }
+  const sid = b.latest && b.latest.sid;
+  const ask = (t, label = '🍺 これを頼む') => sid ? `<button class="btn" data-bar-ask="${esc(t)}">${label}</button>` : '';
+  const strip2 = t => String(t).replace(/\*\*/g, '').replace(/`/g, '');
+  const link = f => `obsidian://open?vault=${encodeURIComponent(b.vaultName)}&file=${encodeURIComponent(f.replace(/\.md$/, ''))}`;
+  const L = b.log;
+  $('#modalBody').innerHTML = `<div class="bk">
+    <div class="intro"><img class="big" src="${RPG('barkeep')}" alt="">
+      <div style="flex:1"><div class="msgwin win"><div class="who">🍺 酒場の店主 ${esc(b.name)}</div><div>${barLine(b).replace(/<span class="hint">[\s\S]*<\/span>/, '')}<br>気になるものがあれば「これを頼む」で言ってくれ。見直しをした時の話の続きとして、その場で直しておくぜ。</div></div>
+        <div class="rep-actions">
+          ${sid ? `<button class="btn big" data-chat="dir:${esc(sid)}">💬 店主に頼む（話す）</button>` : ''}
+          ${b.logPath ? `<a class="btn" href="${link(b.logPath)}">📓 改善ログを開く</a>` : ''}${b.proposalsPath ? `<a class="btn" href="${link(b.proposalsPath)}">📋 改善の提案を開く</a>` : ''}
+          <button class="btn" data-bar-run ${b.running ? 'disabled' : ''}>${b.running ? '⏳ 見直しの最中' : '▶ 今すぐ見直してもらう'}</button>
+        </div></div></div>
+    ${L && L.ask.length ? `<h3>🗳 決めてほしいこと（${L.ask.length}）</h3><ul>${L.ask.map(x => `<li><span class="tx">${inl(x)}</span>${ask('次のことについて、進め方を決めて直してほしい：' + strip2(x))}</li>`).join('')}</ul>` : ''}
+    ${L && L.changed.length ? `<h3>🔧 ${esc(L.head)} に直したこと（${L.changed.length}）</h3><ul>${L.changed.map(x => `<li><span class="tx">${inl(x)}</span></li>`).join('')}</ul>` : ''}
+    ${b.proposals ? `<h3>📋 まだ手をつけていない改善案（${b.proposals.open} 件）</h3>
+      <details ${b.proposals.open <= 6 ? 'open' : ''}><summary>一覧を開く・閉じる</summary><ul>${b.proposals.items.map(x => `<li><span class="st">${esc(x.state)}</span><span class="tx">${inl(x.title)}</span>${ask('改善の提案の「' + strip2(x.title) + '」を直してほしい')}</li>`).join('')}</ul></details>` : ''}
+    ${b.latest ? `<h3>💬 見直しのセッションの最後の報告（${mdDay(b.latest.ts)}）</h3><div class="lastrep">${mdLite(b.latest.text)}</div>` : ''}
+  </div>`;
+  if (sid && b.unread) { fetch('/api/barkeep/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sid }) }).then(() => { BAR.unread = false; render(); }).catch(() => {}); }
+}
+// 「これを頼む」: 店主（見直しのセッションの続き）との会話を開き、頼む文を入れておく（送るのは総司令官）
+async function barAsk(text) {
+  if (!BAR || !BAR.latest) return;
+  await openChat('dir:' + BAR.latest.sid);
+  const ta = $('#chatText'); if (ta) { ta.value = text; ta.focus(); }
 }
 
 // ---------- 描きかえ（酒場とダンジョンの間を歩いて移動する） ----------
@@ -1192,7 +1278,7 @@ function punkHTML() {
     </div>`}
     <p class="note">知恵の塔の中身は、Obsidian の保管庫のノートです（フォルダは 50_パンクレコーズ のまま）。</p>`;
 }
-const SELF_RENDER = ['report', 'punk', 'chat', 'newcase', 'zukan', 'skills', 'intro', 'look'];
+const SELF_RENDER = ['barkeep', 'report', 'punk', 'chat', 'newcase', 'zukan', 'skills', 'intro', 'look'];
 function renderModal() {
   if (!MODAL || !STATE) return;
   if (SELF_RENDER.includes(MODAL)) return; // 中身は自分で描く（3 秒ごとに描きかえない）
@@ -1407,6 +1493,10 @@ let CHAT = null;
 function chatMeta(key) {
   const st = STATE;
   if (key === 'secretary') return { name: secName(), img: RPG(catLook()), sub: '全部のダンジョンの様子・冒険の書・予定をまとめて答えます。「〇〇の動画を作って」のように新しい仕事を頼むと、勇者を派遣して引きつぎます。' };
+  if (key.startsWith('dir:') && BAR && BAR.latest && key.slice(4) === BAR.latest.sid) {
+    return { name: `酒場の店主 ${BAR.name}`, img: RPG('barkeep'),
+      sub: `週 1 回の見直し「${BAR.taskName}」の続きとして話します。直してほしいことを頼むと、その場でスキルやエージェントを直します（スキルとエージェントの変更は Git で戻せます。許可が必要なコマンドは実行できないことがあります）。` };
+  }
   if (key.startsWith('dir:')) {
     const sid = key.slice(4);
     const t = st.tables.find(x => x.sid === sid), r = st.reports.find(x => x.sid === sid), s = st.sessions.find(x => x.id === sid);
@@ -1533,7 +1623,7 @@ async function pollOnce() {
     if (DEMO) demo(j);
     const first = !STATE;
     STATE = j; render();
-    if (first) { loadEvents(); loadZukan().then(render); setInterval(() => loadZukan().then(render), 5 * 60e3); }
+    if (first) { loadEvents(); loadZukan().then(render); setInterval(() => loadZukan().then(render), 5 * 60e3); loadBar().then(render); setInterval(() => loadBar().then(render), 60e3); }
     const unread = j.reports.filter(x => x.unread);
     if (SEEN_REPORTS) {
       const fresh = unread.filter(x => !SEEN_REPORTS.has(x.sid + ':' + x.ts));
@@ -1584,6 +1674,13 @@ document.addEventListener('click', async e => {
     return toast(r.ok ? `知恵の塔にしまいました：${r.path}` : `しまえませんでした：${r.error}`);
   }
   const intro = t.closest('[data-intro]'); if (intro && !t.closest('.dgn')) return openIntro(intro.dataset.intro);
+  if (t.closest('[data-bar-ask]')) return barAsk(t.closest('[data-bar-ask]').dataset.barAsk);
+  if (t.closest('[data-bar-run]')) {
+    if (!BAR || BAR.running || !confirm(`「${BAR.taskName}」を、決まった時刻を待たずに今すぐ動かします。よろしいですか？`)) return;
+    fetch('/api/schedule/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: BAR.taskId }) }).then(r => r.json()).then(j => { toast(j.error ? '動かせませんでした: ' + j.error : '店主が見直しを始めました。終わると店主から報告が届きます'); loadBar().then(render); });
+    return;
+  }
+  if (t.closest('[data-barkeep]')) return openBarkeep();
   const o = t.closest('[data-open]');
   if (o) { const k = o.dataset.open; return k === 'punk' ? openPunk() : k === 'secretary' ? openChat('secretary') : openModal(k); }
   const emp = t.closest('[data-emp]'); if (emp) return openModal('emp:' + emp.dataset.emp);

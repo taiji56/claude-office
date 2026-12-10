@@ -347,6 +347,7 @@ function loadRoles() {
     directorNames: r.directorNames || ['ディレクター'], secretaryName: r.secretaryName || '秘書', ceoName: r.ceoName || '社長',
     roles: (r.roles || [{ id: 'helper', name: 'なんでも係', char: 'helper', default: true, staff: [] }]).map(x => ({ ...x, staff: x.staff || [], agents: (x.staff || []).map(m => m.agent) })),
     punk: r.punkRecords || {}, workplaces: r.workplaces || [], chat: r.chat || {},
+    barkeep: r.barkeep || null,
   };
 }
 function roleOf(roles, agentType) {
@@ -707,6 +708,75 @@ function buildOffice(now, sessions, transcripts, desktop, live) {
   };
 }
 
+// ---------- 酒場の店主（週 1 回の見直しの報告） ----------
+// roles.json の barkeep: { name, taskId, log, proposals }。log と proposals は Obsidian の保管庫の中の場所
+function mdSection(text, re) {
+  // re に合う見出しから、同じか上の階層の次の見出しまで
+  const lines = text.split(/\r?\n/);
+  const i = lines.findIndex(l => re.test(l));
+  if (i < 0) return null;
+  const lv = (lines[i].match(/^#+/) || ['#'])[0].length;
+  let j = i + 1;
+  while (j < lines.length && !(new RegExp(`^#{1,${lv}}\\s`).test(lines[j]))) j++;
+  return { head: lines[i].replace(/^#+\s*/, ''), body: lines.slice(i + 1, j).join('\n').trim() };
+}
+function barkeepInfo() {
+  const R = loadRoles(), B = R.barkeep;
+  if (!B) return { enabled: false };
+  const vault = R.punk.vault || '';
+  const readVault = rel => { try { return fs.readFileSync(path.join(vault, rel), 'utf8'); } catch { return null; } };
+  // 1. 見直しのセッション（デスクトップアプリの定期実行と、Office の「今すぐ実行」）の最新の報告
+  const desktop = loadDesktopSessions();
+  const runs = desktop.all.filter(x => x.scheduledTaskId === B.taskId && x.cliSessionId).map(x => ({ sid: x.cliSessionId, at: x.createdAt || 0 }));
+  for (const c of cases.list()) if (c.taskId === B.taskId && c.sid) runs.push({ sid: c.sid, at: c.startedAt || 0 });
+  runs.sort((a, b) => b.at - a.at);
+  let latest = null;
+  for (const r of runs.slice(0, 4)) { const d = reportDetail(r.sid); if (d) { latest = { sid: d.sid, ts: d.ts, title: d.title, text: d.text, desktopId: d.desktopId }; break; } }
+  const busy = new Set();
+  for (const f of listDir(SESSIONS_DIR)) {
+    const o = f.endsWith('.json') && readJsonCached(path.join(SESSIONS_DIR, f));
+    if (o && o.sessionId && o.status === 'busy' && isAlive(o.pid)) busy.add(o.sessionId);
+  }
+  const running = runs.slice(0, 2).some(r => busy.has(r.sid)) || cases.list().some(c => c.taskId === B.taskId && c.sid && cases.isRunning(c.sid));
+  // 2. 改善ログのいちばん新しい回（「今週変えたこと」と「決めてほしいこと」）
+  let log = null;
+  const lt = B.log && readVault(B.log);
+  if (lt) {
+    const top = mdSection(lt, /^##\s+\d{4}-\d{2}-\d{2}/);
+    if (top) {
+      const changed = (mdSection(top.body, /^###\s*今週変えたこと/) || {}).body || '';
+      const ask = (mdSection(top.body, /^###\s*.*(決めてほしい|見送った)/) || {}).body || '';
+      const items = md => md.split(/\r?\n/).filter(l => /^(\d+\.|-)\s/.test(l)).map(l => l.replace(/^(\d+\.|-)\s+/, '').trim());
+      log = { head: top.head, changed: items(changed), ask: items(ask), body: top.body };
+    }
+  }
+  // 3. 改善の提案のうち、まだ済んでいないもの（未対応・一部対応）
+  let proposals = null;
+  const pt = B.proposals && readVault(B.proposals);
+  if (pt) {
+    const sec = (mdSection(pt, /^##\s*未対応/) || { body: pt }).body;
+    const open = [];
+    const blocks = sec.split(/\r?\n(?=- \*\*)/);
+    for (const b of blocks) {
+      const m = b.match(/^- \*\*(.+?)\*\*/);
+      if (!m) continue;
+      const st = (b.match(/`(未対応|一部対応|済み)/) || [])[1];
+      if (st && st !== '済み') open.push({ title: m[1], state: st });
+    }
+    proposals = { open: open.length, items: open };
+  }
+  const task = loadScheduledTasks().find(t => t.id === B.taskId);
+  const now = Date.now();
+  const next = task && task.enabled !== false ? (cronOccurrences(task.cronExpression, now, now + 8 * 86400e3)[0] || null) : null;
+  const rs = readReadState() || {};
+  const key = 'bar:' + (latest ? latest.sid : '');
+  return {
+    enabled: true, name: B.name || '店主', taskId: B.taskId, taskName: (task && (task.displayName || task.id)) || B.taskId,
+    latest, log, proposals, running, next, vaultName: R.punk.vaultName || '', logPath: B.log || '', proposalsPath: B.proposals || '',
+    unread: !!latest && latest.ts > (rs[key] || 0),
+  };
+}
+
 // ---------- 報告書・パンクレコーズ・読み上げ ----------
 function findTranscript(sid) {
   if (!/^[0-9a-f-]{8,}$/i.test(sid)) return null;
@@ -848,6 +918,12 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, path: saveReportToVault(sid) });
     }
     if (url.pathname === '/api/punk') return sendJson(res, 200, punkInfo());
+    if (url.pathname === '/api/barkeep' && req.method === 'GET') return sendJson(res, 200, barkeepInfo());
+    if (url.pathname === '/api/barkeep/read' && req.method === 'POST') {
+      const { sid } = await readBody(req);
+      const st = readReadState() || {}; st['bar:' + sid] = Date.now(); writeReadState(st);
+      return sendJson(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/chat' && req.method === 'GET') return sendJson(res, 200, chat.status(url.searchParams.get('key') || ''));
     if (url.pathname === '/api/chat' && req.method === 'POST') {
       const { key, message } = await readBody(req);
