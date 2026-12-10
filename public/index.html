@@ -667,7 +667,7 @@ function dungeonHTML(t, party, letter) {
   const stChip = mode === 'working' ? '<span class="chip st-working">⚔ 戦闘中</span>' : mode === 'bg' ? '<span class="chip st-bg">✦ 仲間が裏で戦闘中</span>' : mode === 'away' ? '<span class="chip st-away">離脱</span>' : '<span class="chip st-idle">⏸ 総司令官の指示待ち</span>';
   const cur = !allDone ? items[ci] : null;
   const doing = actText(t.bgShell ? t.bgShell.activity : t.activity);
-  const who = caster ? `${caster.r.name}の${caster.seat.name}` : `勇者${letter}`;
+  const who = caster ? fighters.map(f => `${f.r.name}の${f.seat.name}`).join(' と ') : `勇者${letter}`;
   const now = allDone ? '🏆 すべてのモンスターを倒した！ 冒険の書をまとめています'
     : mode === 'idle' ? `⏸ たき火で休憩中。総司令官の指示を待っています（次の相手：<b>${esc(cur.title)}</b>）`
     : walking ? `🚶 パーティーは先へ進んでいる…　次の相手：<b>${esc(cur.title)}</b>`
@@ -747,7 +747,7 @@ function flyBook(sid) {
     const sc = k < .15 ? .3 + k / .15 * .9 : 1.2 - (k - .15) / .85 * .6; // 宝箱から飛び出して大きくなり、届くころに小さくなる
     kf.push({ transform: `translate(${x - 38}px, ${y - 38}px) rotate(${Math.sin(k * Math.PI * 3) * 14}deg) scale(${sc.toFixed(3)})`, offset: k });
   }
-  const anim = el.animate(kf, { duration: 1700, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'forwards' });
+  const anim = el.animate(kf, { duration: 3200, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'forwards' });
   const trail = setInterval(() => {
     const r = el.getBoundingClientRect();
     for (let j = 0; j < 2; j++) {
