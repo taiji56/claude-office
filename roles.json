@@ -17,6 +17,13 @@
   ],
   "secretaryName": "ポワン",
   "ceoName": "社長",
+  "barkeep": {
+    "_説明": "酒場の店主。週 1 回の見直し（スケジュール taskId）の報告と、Obsidian の改善ログ・改善の提案（保管庫の中の場所）を店主から聞く",
+    "name": "バルド",
+    "taskId": "yt-kaizen",
+    "log": "10_プロジェクト/YouTube/動画作成自動化/改善ログ.md",
+    "proposals": "10_プロジェクト/YouTube/動画作成自動化/改善の提案.md"
+  },
   "roles": [
     {
       "id": "trend",
