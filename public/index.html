@@ -175,6 +175,29 @@ button, select, input, textarea { font: inherit; }
 @keyframes spark2 { 0%,70% { opacity: 0; transform: scale(.3) rotate(0); } 78% { opacity: 1; } 100% { opacity: 0; transform: scale(1.6) rotate(90deg); } }
 @keyframes dmg { 0%,74% { opacity: 0; transform: translateY(6px) scale(.7); } 79% { opacity: 1; transform: translateY(-6px) scale(1.2); } 88% { opacity: 1; transform: translateY(-12px) scale(1); } 100% { opacity: 0; transform: translateY(-26px); } }
 @keyframes foesin { from { transform: translateX(110%); opacity: .2; } to { transform: none; opacity: 1; } }
+/* 探索中（やることリストができる前）: モンスターはいない。歩きながら作戦を考え、奥に「？」が浮かぶ */
+.dgn.exploring.working .lane, .dgn.exploring.bg .lane { animation: scroll 9s linear infinite; }
+.dgn.exploring.working .member-sp .sprite, .dgn.exploring.bg .member-sp .sprite { animation: walk .6s linear infinite; }
+.dgn.exploring .member-sp:nth-child(2n) .sprite { animation-delay: -.3s; }
+.member-sp.scouting::before { content: "🔍"; position: absolute; left: 50%; top: 0; transform: translateX(-50%); font-size: 17px; z-index: 5; animation: float 1.6s ease-in-out infinite; }
+.member-sp.thinking::before { content: "？"; position: absolute; left: 50%; top: -2px; transform: translateX(-50%); font-family: var(--pix); font-size: 22px; color: #fff; text-shadow: 0 0 6px #000, 0 2px 0 #05061a; z-index: 5; animation: blink 1.4s steps(2) infinite; }
+.think { position: absolute; z-index: 6; top: 14px; font-size: 13px; padding: 3px 10px; white-space: nowrap; animation: float 2.4s ease-in-out infinite; }
+.fog { position: absolute; right: 0; top: 0; bottom: 0; width: 38%; z-index: 2; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(8,10,30,.55) 45%, rgba(8,10,30,.8)); }
+.fog i { position: absolute; font-style: normal; font-family: var(--pix); color: rgba(255,255,255,.55); text-shadow: 0 0 10px rgba(160,180,255,.8); animation: fogq 3s ease-in-out infinite; }
+.fog i:nth-child(1) { right: 18%; top: 30%; font-size: 34px; }
+.fog i:nth-child(2) { right: 42%; top: 50%; font-size: 24px; animation-delay: -1s; }
+.fog i:nth-child(3) { right: 8%; top: 62%; font-size: 28px; animation-delay: -2s; }
+@keyframes fogq { 0%,100% { opacity: .15; transform: translateY(4px); } 50% { opacity: .85; transform: translateY(-6px); } }
+/* モンスターが現れた！（やることリストができた瞬間、約 2.6 秒） */
+.dgn.encounter .foe { animation: appear .7s cubic-bezier(.3,1.6,.5,1) calc(var(--el, 0s) + .35s + var(--i, 0) * .15s) both; }
+.dgn.encounter .lane { animation: shake .35s linear calc(var(--el, 0s)) 2; }
+.dgn.encounter .member-sp .sprite { animation: startle .4s ease-out calc(var(--el, 0s)) both; }
+.pop.enc { top: 22%; color: #ff8a8a; animation: rise 2.6s ease-out calc(var(--el, 0s)) both; }
+.excl { position: absolute; z-index: 8; left: 40%; top: 6px; font-family: var(--pix); font-size: 44px; color: #ff5a5a; text-shadow: 0 0 8px #000, 0 3px 0 #05061a; animation: exclpop 1.2s ease-out calc(var(--el, 0s)) both; }
+@keyframes appear { 0% { opacity: 0; transform: translateY(16px) scale(.2); filter: brightness(4); } 60% { opacity: 1; filter: brightness(2); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes shake { 0%,100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes startle { 0% { transform: translateX(-50%); } 40% { transform: translateX(-50%) translateY(-14px); } 100% { transform: translateX(-50%); } }
+@keyframes exclpop { 0% { opacity: 0; transform: scale(.3); } 20% { opacity: 1; transform: scale(1.3); } 35% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }
 /* 冒険の書が総司令部へ飛んでいく */
 .flybook { position: fixed; left: 0; top: 0; width: 76px; height: 76px; z-index: 200; pointer-events: none; }
 .flybook::before { content: ""; position: absolute; inset: -22px; border-radius: 50%; background: radial-gradient(circle, rgba(255,244,190,.95), rgba(255,209,102,.4) 40%, transparent 70%); }
@@ -634,6 +657,8 @@ function lampHTML() {
 // ---------- ダンジョン ----------
 let PREV_DONE = new Map(), OPEN_Q = new Set();
 const WALK = new Map(), WALK_MS = 3800; // ダンジョンごとの「歩き始めた時刻」
+// やることリストができる前は「探索中」（モンスターはまだいない）。リストができた瞬間に「モンスターが現れた！」
+const PREV_REAL = new Map(), ENCOUNTER = new Map(), ENC_MS = 2600;
 function questFor(t) {
   const q = t.quest && t.quest.length ? t.quest : null;
   if (q) return { items: q, real: true };
@@ -641,9 +666,43 @@ function questFor(t) {
   const cur = actText(t.bgShell ? t.bgShell.activity : t.activity) || '探索';
   return { items: [{ title: cur, status: t.state === 'working' || t.bgShell ? 'doing' : 'todo' }, { title: '冒険の書をまとめる', status: 'todo' }], real: false };
 }
+function exploreHTML(t, party, letter, mode) {
+  const bg = BGS[hash(t.sid) % BGS.length];
+  const moving = mode === 'working' || mode === 'bg';
+  const scouts = party.filter(p => isActive(p.o.state));
+  const members = party.map(p => `<div class="member-sp ${p.i ? 'clone' : ''} ${scouts.includes(p) ? 'scouting' : ''}" data-emp="${esc(empKey(p.seat, p.o, p.i))}" title="${esc(staffLabel(p.r.name, p.seat) + '：' + (p.o.description || ''))}">
+      <img class="sprite" src="${RPG(lookOf(p.seat.agent))}" alt=""><div class="name-plate win">${esc(p.seat.name)}${p.i ? '（分身）' : ''}</div></div>`).join('');
+  const hero = `<div class="member-sp hero ${t.state === 'working' ? 'thinking' : ''}" data-dir="${esc(t.sid)}"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
+  const camp = mode === 'idle' ? `<img class="campfire" src="${RPG('prop_campfire')}" style="left:${party.length * 74 + 100}px" alt=""><span class="zzz" style="left:${party.length * 74 + 110}px;bottom:96px">Zz…</span>` : '';
+  const think = t.state === 'working' ? `<div class="think win" style="left:${party.length * 74 + 30}px">🗺 どう攻略するか、作戦を考え中…</div>` : '';
+  const fog = moving ? '<div class="fog"><i>？</i><i>？</i><i>？</i></div>' : '';
+  const doing = actText(t.bgShell ? t.bgShell.activity : t.activity);
+  const sc = scouts.map(p => staffLabel(p.r.name, p.seat)).join(' と ');
+  const stChip = mode === 'working' ? '<span class="chip st-working">🔍 探索中</span>' : mode === 'bg' ? '<span class="chip st-bg">🔍 仲間が偵察中</span>' : mode === 'away' ? '<span class="chip st-away">離脱</span>' : '<span class="chip st-idle">⏸ 総司令官の指示待ち</span>';
+  const now = mode === 'idle' ? '⏸ たき火で休憩中。まだモンスターには出会っていない'
+    : mode === 'away' ? 'パーティーは離脱している'
+    : sc ? `🔍 <b>${esc(sc)}</b> が先を偵察している　<span style="color:var(--muted)">― ${esc(actText(scouts[0].o.activity) || scouts[0].o.description || '')}</span>`
+    : `🔍 <b>勇者${letter}</b> はダンジョンを探索中。どんなモンスターがいるか、作戦を考えている${doing ? `　<span style="color:var(--muted)">― ${esc(doing)}</span>` : ''}`;
+  return `<div class="dgn ${mode} exploring" data-sid="${esc(t.sid)}">
+    <div class="dgn-head" data-dir="${esc(t.sid)}"><span class="title">🏰 ${t.scheduledTaskId ? '⏰ ' : ''}${esc(t.title)}</span><span class="chip hero">勇者${letter}</span>${stChip}<span class="elapsed">冒険 ${dur(t.startTs || t.lastTs)}</span></div>
+    <div class="dgn-now">${now}</div>
+    <div class="lane" style="--bg:url(img/rpg/bg_${bg}.jpg)">
+      <div class="party">${members}${hero}</div>${camp}${think}${fog}
+    </div>
+    <div class="dgn-foot"><span class="left">🗺 探索中・やることリストができるとモンスターが現れる</span></div>
+  </div>`;
+}
 function dungeonHTML(t, party, letter) {
   const mode = t.state === 'working' ? 'working' : (t.bgShell || t.background) ? 'bg' : t.state === 'away' ? 'away' : 'idle';
   const { items, real } = questFor(t);
+  const wasReal = PREV_REAL.get(t.sid); PREV_REAL.set(t.sid, real);
+  if (!real) return exploreHTML(t, party, letter, mode);
+  if (wasReal === false) { // 探索が終わり、やることリストができた → モンスターが現れる
+    const at = Date.now(); ENCOUNTER.set(t.sid, at); WALK.set(t.sid, at - WALK_MS + ENC_MS); // 出会ったら歩かずに、そのまま戦いへ
+    setTimeout(() => { if (ENCOUNTER.get(t.sid) === at) render(); }, ENC_MS + 60);
+  }
+  const encAt = ENCOUNTER.get(t.sid) || 0;
+  const encounter = Date.now() - encAt < ENC_MS;
   const total = items.length, done = items.filter(x => x.status === 'done').length;
   let ci = items.findIndex(x => x.status === 'doing'); if (ci < 0) ci = items.findIndex(x => x.status !== 'done');
   const allDone = ci < 0;
@@ -668,15 +727,15 @@ function dungeonHTML(t, party, letter) {
     setTimeout(() => { if (WALK.get(t.sid) === at) render(); }, WALK_MS + 60);
   }
   const walkAt = WALK.get(t.sid) || 0;
-  const walking = moving && Date.now() - walkAt < WALK_MS;
+  const walking = moving && !encounter && Date.now() - walkAt < WALK_MS;
   // だれが戦っているか（戦っている人だけが前に出る。勇者の仲間が戦っていなければ勇者が戦う）
-  const fighters = walking ? [] : party.filter(p => isActive(p.o.state));
+  const fighters = walking || encounter ? [] : party.filter(p => isActive(p.o.state));
   const caster = fighters[0];
-  const heroFight = !walking && t.state === 'working' && !caster;
+  const heroFight = !walking && !encounter && t.state === 'working' && !caster;
   const fight = !allDone && (caster || heroFight);
   const strike = fight ? (caster ? `<div class="fx magic">✦</div><div class="dmg m">${7 + hash(t.sid + done) % 40}</div>` : `<div class="fx slash">／</div><div class="dmg">${12 + hash(t.sid + done) % 60}</div>`) : '';
   const foeHTML = foes.map(f => f.more ? `<div class="foe more">…あと ${f.more} 体</div>`
-    : `<div class="foe ${f.cur ? 'cur' : ''} ${f.boss ? 'boss' : ''}" title="${esc(f.x.title)}"><img src="${RPG(f.boss ? 'boss_' + (hash(t.sid) % 4) : 'monster_' + (hash(f.x.title) % 12))}" alt="">${f.cur ? strike : ''}<div class="lbl">${f.boss ? '👑 ' : ''}${esc(f.x.title)}</div></div>`).join('');
+    : `<div class="foe ${f.cur ? 'cur' : ''} ${f.boss ? 'boss' : ''}" style="--i:${foes.indexOf(f)}" title="${esc(f.x.title)}"><img src="${RPG(f.boss ? 'boss_' + (hash(t.sid) % 4) : 'monster_' + (hash(f.x.title) % 12))}" alt="">${f.cur ? strike : ''}<div class="lbl">${f.boss ? '👑 ' : ''}${esc(f.x.title)}</div></div>`).join('');
   const members = party.map(p => `<div class="member-sp ${p.i ? 'clone' : ''} ${fighters.includes(p) ? 'fighting casting' : ''}" data-emp="${esc(empKey(p.seat, p.o, p.i))}" title="${esc(staffLabel(p.r.name, p.seat) + '：' + (p.o.description || ''))}">
       <img class="sprite" src="${RPG(lookOf(p.seat.agent))}" alt=""><div class="name-plate win">${esc(p.seat.name)}${p.i ? '（分身）' : ''}</div></div>`).join('');
   const hero = `<div class="member-sp hero ${heroFight ? 'fighting' : ''}" data-dir="${esc(t.sid)}"><img class="sprite" src="${heroImg(letter)}" alt=""><div class="name-plate win" style="color:var(--gold)">勇者${letter}</div></div>`;
@@ -688,16 +747,18 @@ function dungeonHTML(t, party, letter) {
   const who = caster ? fighters.map(f => staffLabel(f.r.name, f.seat)).join(' と ') : `勇者${letter}`;
   const now = allDone ? '🏆 すべてのモンスターを倒した！ 冒険の書をまとめています'
     : mode === 'idle' ? `⏸ たき火で休憩中。総司令官の指示を待っています（次の相手：<b>${esc(cur.title)}</b>）`
+    : encounter ? `❗ モンスターが現れた！　最初の相手：<b>${esc(cur.title)}</b>（全部で ${total} 体）`
     : walking ? `🚶 パーティーは先へ進んでいる…　次の相手：<b>${esc(cur.title)}</b>`
     : `▶ <b>${esc(who)}</b> が「<b>${esc(cur.title)}</b>」と戦っている${doing ? `　<span style="color:var(--muted)">― ${esc(caster ? actText(caster.o.activity) || caster.o.description : doing)}</span>` : ''}`;
   const left = allDone ? 'すべて撃破' : ci === bossIdx ? '<b>ボス戦！</b>' : `ボスまであと <b>${bossIdx - Math.max(ci, done)}</b> 体`;
   const qlist = `<ol class="qlist">${items.map((x, i) => `<li class="${x.status}">${i === bossIdx ? '👑 ボス：' : ''}${esc(x.title)}${x.status === 'doing' ? ' ← いまここ' : ''}</li>`).join('')}</ol>`;
-  return `<div class="dgn ${mode} ${walking ? 'walking' : ''} ${fight ? 'fight' : ''} ${OPEN_Q.has(t.sid) ? 'open' : ''}" data-sid="${esc(t.sid)}"${walking ? ` data-t0="${walkAt}"` : ''}>
+  const enc = encounter ? '<div class="pop enc">❗ モンスターが現れた！</div><div class="excl">！</div>' : '';
+  return `<div class="dgn ${mode} ${walking ? 'walking' : ''} ${encounter ? 'encounter' : ''} ${fight ? 'fight' : ''} ${OPEN_Q.has(t.sid) ? 'open' : ''}" data-sid="${esc(t.sid)}"${walking ? ` data-t0="${walkAt}"` : encounter ? ` data-t0="${encAt}"` : ''}>
     <div class="dgn-head" data-dir="${esc(t.sid)}"><span class="title">🏰 ${t.scheduledTaskId ? '⏰ ' : ''}${esc(t.title)}</span><span class="chip hero">勇者${letter}</span>${stChip}<span class="elapsed">冒険 ${dur(t.startTs || t.lastTs)}</span></div>
     <div class="dgn-now">${now}</div>
     <div class="lane" style="--bg:url(img/rpg/bg_${bg}.jpg)">
       <div class="party">${members}${hero}</div>${camp}
-      <div class="foes">${foeHTML}</div>${pop}${clear}
+      <div class="foes">${foeHTML}</div>${pop}${enc}${clear}
     </div>
     <div class="dgn-foot"><span class="left">倒した <b>${done}</b> / ${total} 体・${left}</span><div class="hpbar" title="ダンジョンの進み具合"><i style="width:${total ? done / total * 100 : 0}%"></i></div>
       <span class="qtoggle" data-qtoggle="${esc(t.sid)}">${real ? '📜 やることリスト' : '（やることリストなし）'}</span></div>
@@ -1185,8 +1246,9 @@ function demo(j) {
   put('fact', sid, '年号と出来事を確かめる', 'ネットで調べもの', phase >= 1, 'thinking');
   put('trend', sid2, '今週のニュースを集める', 'ネットで調べもの', true, 'thinking');
   // ボス戦のダンジョン。約 1 分ごとに終わって、クリアの演出と冒険の書が飛ぶ様子を見せる
+  // 最初の約 12 秒は、やることリストがない「探索中」。そのあとモンスターが現れる
   if (DEMO_TICK % 20 < 12) j.tables.push({ sid: 'demo-3', title: '週 1 の改善（見本・まもなくクリア）', dept: 'video', state: 'working', activity: { verb: 'ファイルを編集', detail: '' }, lastTs: j.now, startTs: j.now - 18 * 60e3, background: false,
-    quest: [{ title: '数字を集める', status: 'done' }, { title: '変えることを決める', status: 'done' }, { title: '改善ログを書く', status: 'doing' }] });
+    quest: DEMO_TICK % 20 < 4 ? [] : [{ title: '数字を集める', status: 'done' }, { title: '変えることを決める', status: 'done' }, { title: '改善ログを書く', status: 'doing' }] });
 }
 
 // ---------- 人材名簿・スキル図鑑・自己紹介・見た目 ----------
